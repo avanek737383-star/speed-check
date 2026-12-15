@@ -6,26 +6,51 @@
 <title>Speed Check</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-:root{--bg:#0b1220;--card:#141e33;--text:#f2f6ff;--muted:#93a7c9;--accent:#38bdf8;--up:#a78bfa;--border:#24365a}
-@media (prefers-color-scheme:light){:root{--bg:#eef3fb;--card:#fff;--text:#12203c;--muted:#5b6f92;--border:#cfdcf2}}
-html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif}
-body{max-width:560px;margin:0 auto;padding:0 16px 32px}
-header{min-height:52px;display:flex;align-items:center;gap:8px;padding-right:210px}
+:root{color-scheme:light dark;--bg:#0b1220;--card:#141e33;--text:#f2f6ff;--muted:#93a7c9;--accent:#38bdf8;--up:#a78bfa;--border:#24365a}
+@media (prefers-color-scheme:light){:root{--bg:#eef3fb;--card:#fff;--text:#12203c;--muted:#52678c;--border:#cfdcf2}}
+html,body{height:100%}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif;
+ overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+.wrap{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(28px + env(safe-area-inset-bottom))}
+/* Title sits on the same floating level as the launcher Awake/X row
+   (52px tall, safe-area + 10px), width-capped clear of it; the mode
+   buttons live below that row instead of sliding underneath it. */
+header{height:52px;display:flex;align-items:center;gap:8px;max-width:calc(100% - 218px)}
 header h1{font-size:20px;margin:0;white-space:nowrap}
-@media (min-width:701px){header{padding-right:0}}
-.mode{display:flex;gap:8px;margin:6px 0 4px}
+@media (min-width:701px){header{max-width:none}}
+.mode{display:flex;gap:8px;margin:8px 0 4px}
 .mode button{flex:1;padding:12px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:15px;font-weight:700;cursor:pointer}
 .mode button.on{color:var(--text);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .mode small{display:block;font-weight:500;font-size:12px;margin-top:2px}
-#gaugeWrap{position:relative;text-align:center;margin-top:6px}
-#gauge{width:min(88vw,380px);height:auto}
-#bigNum{position:absolute;left:0;right:0;top:56%;transform:translateY(-50%)}
-#bigNum .v{font-size:56px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
-#bigNum .u{color:var(--muted);font-weight:700}
-#phase{text-align:center;color:var(--muted);min-height:22px;font-weight:600}
-#go{display:block;margin:14px auto 4px;width:132px;height:132px;border-radius:50%;border:3px solid var(--accent);background:transparent;color:var(--text);font-size:30px;font-weight:800;cursor:pointer}
+/* Tachometer dial, same Auto Meter style as the Decibel Meter
+   (Andrew, Dec 15): dark bezel, white face, red needle, digital
+   window. Log scale 0-1000 Mbps so 2 Mbps upload and 350 Mbps
+   download both live on the same face. */
+.dial-card{background:var(--card);border:1px solid var(--border);border-radius:20px;
+ padding:16px 12px 14px;margin-top:10px;display:flex;flex-direction:column;align-items:center;gap:10px}
+svg.dial{width:min(350px,88vw);height:auto;display:block;filter:drop-shadow(0 12px 24px rgba(0,0,0,.45))}
+@media (prefers-color-scheme:light){svg.dial{filter:drop-shadow(0 12px 24px rgba(15,23,42,.18))}}
+#needle{transform-origin:150px 150px;transition:transform .35s ease-out}
+.zone-pill{padding:6px 14px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid transparent;text-align:center}
+/* Readable in both themes: pale text on dark tint (dark mode),
+   deep text on pale tint (light mode) - never pale-on-pale. */
+.zone-off{background:rgba(148,163,184,.18);color:#cbd5e1;border-color:rgba(148,163,184,.55)}
+.zone-ping{background:rgba(56,189,248,.22);color:#7dd3fc;border-color:rgba(56,189,248,.6)}
+.zone-down{background:rgba(34,197,94,.22);color:#86efac;border-color:rgba(34,197,94,.6)}
+.zone-up{background:rgba(167,139,250,.24);color:#c4b5fd;border-color:rgba(167,139,250,.65)}
+.zone-done{background:rgba(34,197,94,.22);color:#86efac;border-color:rgba(34,197,94,.6)}
+.zone-fail{background:rgba(239,68,68,.26);color:#fca5a5;border-color:rgba(239,68,68,.65)}
+@media (prefers-color-scheme:light){
+ .zone-off{background:#e2e8f0;color:#334155;border-color:#94a3b8}
+ .zone-ping{background:#e0f2fe;color:#075985;border-color:#0284c7}
+ .zone-down,.zone-done{background:#dcfce7;color:#14532d;border-color:#16a34a}
+ .zone-up{background:#ede9fe;color:#5b21b6;border-color:#7c3aed}
+ .zone-fail{background:#fee2e2;color:#991b1b;border-color:#dc2626}}
+#go{display:block;margin:14px auto 4px;width:min(320px,80vw);padding:16px;border-radius:999px;
+ border:3px solid var(--accent);background:var(--card);color:var(--text);font-size:24px;font-weight:800;cursor:pointer}
 #go:disabled{opacity:.45}
-#go:active{transform:scale(.97)}
+#go:active{transform:scale(.98)}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
 .stat{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:12px 14px}
 .stat .k{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
@@ -33,25 +58,44 @@ header h1{font-size:20px;margin:0;white-space:nowrap}
 .stat .v small{font-size:13px;color:var(--muted);font-weight:700}
 #history{margin-top:18px;color:var(--muted);font-size:13px}
 #history h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em}
-#history div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+#history div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
 .note{color:var(--muted);font-size:12.5px;line-height:1.45;margin-top:14px}
 </style>
 </head>
 <body>
+<div class="wrap">
 <header><span style="font-size:22px">🚀</span><h1>Speed Check</h1></header>
 <div class="mode" role="tablist">
   <button id="mNet" class="on">🌐 Internet<small>this device ↔ Cloudflare edge</small></button>
   <button id="mNuc">🏠 Home NUC<small>this device ↔ NUC at home</small></button>
 </div>
-<div id="gaugeWrap">
-  <svg id="gauge" viewBox="0 0 300 190" aria-hidden="true">
-    <path d="M30 170 A125 125 0 0 1 270 170" fill="none" stroke="var(--border)" stroke-width="16" stroke-linecap="round"/>
-    <path id="arc" d="M30 170 A125 125 0 0 1 270 170" fill="none" stroke="var(--accent)" stroke-width="16" stroke-linecap="round" stroke-dasharray="393" stroke-dashoffset="393"/>
-    <g id="ticks" fill="var(--muted)" font-size="11" font-weight="700" text-anchor="middle"></g>
+<div class="dial-card">
+  <svg class="dial" viewBox="0 0 300 300" role="img" aria-label="Speed tachometer">
+    <defs>
+      <linearGradient id="bezelGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#333942"/><stop offset="50%" stop-color="#14181f"/><stop offset="100%" stop-color="#2b313a"/>
+      </linearGradient>
+      <radialGradient id="faceGrad" cx="50%" cy="45%" r="55%">
+        <stop offset="0%" stop-color="#ffffff"/><stop offset="88%" stop-color="#f1f5f9"/><stop offset="100%" stop-color="#cbd5e1"/>
+      </radialGradient>
+    </defs>
+    <circle cx="150" cy="150" r="144" fill="url(#bezelGrad)" stroke="#090c10" stroke-width="3"/>
+    <circle cx="150" cy="150" r="131" fill="#0f172a"/>
+    <circle cx="150" cy="150" r="127" fill="url(#faceGrad)" stroke="#94a3b8" stroke-width="1.5"/>
+    <g id="dialTicks"></g>
+    <rect x="95" y="168" width="110" height="30" rx="4" fill="#0f141c" stroke="#334155" stroke-width="2"/>
+    <text id="dialDigital" x="150" y="190" text-anchor="middle" fill="#ff5a36"
+      font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" font-weight="800">--</text>
+    <text x="150" y="238" text-anchor="middle" fill="#0f172a" font-size="21" font-weight="900" letter-spacing="1">Mbps</text>
+    <text x="150" y="255" text-anchor="middle" fill="#334155" font-size="12" font-weight="800" letter-spacing="2">SPEED</text>
+    <g id="needle">
+      <polygon points="146,166 154,166 151.6,40 148.4,40" fill="#ef4444" stroke="#991b1b" stroke-width="0.6"/>
+      <circle cx="150" cy="150" r="12" fill="#dc2626" stroke="#991b1b" stroke-width="1.5"/>
+      <circle cx="150" cy="150" r="5" fill="#f87171"/>
+    </g>
   </svg>
-  <div id="bigNum"><div class="v" id="bigV">—</div><div class="u">Mbps</div></div>
+  <div class="zone-pill zone-off" id="phase">Ready — tap GO</div>
 </div>
-<div id="phase">No ads. No account. Just tap GO.</div>
 <button id="go">GO</button>
 <div class="stats">
   <div class="stat"><div class="k">↓ Download</div><div class="v" id="sDown">— <small>Mbps</small></div></div>
@@ -61,79 +105,173 @@ header h1{font-size:20px;margin:0;white-space:nowrap}
 </div>
 <div id="history"></div>
 <p class="note" id="note"></p>
+</div>
 <script>
 const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
 let mode='net', running=false;
 const CF='https://speed.cloudflare.com';
 const NOTES={
- net:'Internet mode measures this device\u2019s current connection (Wi-Fi, cellular, campus — wherever you are) against Cloudflare\u2019s nearest edge, like the Ookla app does. Nothing is stored anywhere except your history below, on this device.',
- nuc:'Home NUC mode measures the link between this device and the NUC at home. On home Wi-Fi that\u2019s your local network speed; away from home it\u2019s the Tailscale path, so it can\u2019t beat your home upload speed.'};
+ net:'Internet mode measures this device’s current connection (Wi-Fi, cellular, campus — wherever you are) against Cloudflare’s nearest edge, in the browser. A browser test can’t perfectly match the native Ookla app: Ookla opens many connections to its own nearby server, while Safari multiplexes this test over far fewer connections to Cloudflare, so fast 5G downloads usually read lower here and ping reads higher. Nothing is stored anywhere except your history below, on this device. A fast connection can use a few hundred MB per test.',
+ nuc:'Home NUC mode measures the link between this device and the NUC at home. On home Wi-Fi that’s your local network speed; away from home it’s the Tailscale path, so it can’t beat your home upload speed.'};
 function setMode(m){mode=m;$('mNet').classList.toggle('on',m==='net');$('mNuc').classList.toggle('on',m==='nuc');$('note').textContent=NOTES[m];}
 $('mNet').onclick=()=>{if(!running)setMode('net')};
 $('mNuc').onclick=()=>{if(!running)setMode('nuc')};
 setMode('net');
-// gauge ticks, log scale 0..1000 Mbps
-const ticks=[0,1,5,10,25,50,100,250,500,1000];
+// --- formatting: Ookla-style precision, no fake decimals ---
+// >=100 Mbps: whole number (357). 10-100: one decimal (87.7).
+// Under 10: two decimals (2.88). Ping/jitter: whole ms.
+const fmt=v=>v==null?'—':(v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v.toFixed(2));
+const fmtMs=v=>v==null?'—':String(Math.round(v));
+function stat(id,v,unit,ms){$(id).innerHTML=(ms?fmtMs(v):fmt(v))+' <small>'+unit+'</small>';}
+function setPhase(text,zone){const el=$('phase');el.textContent=text;el.className='zone-pill '+zone;}
+// --- tachometer: log scale 0..1000 Mbps, needle -135deg..+135deg ---
 const frac=v=>Math.min(1,Math.log10(1+Math.max(0,v))/Math.log10(1001));
-for(const t of ticks){const a=Math.PI*(1-frac(t)),x=150+104*Math.cos(a),y=170-104*Math.sin(a);
- const el=document.createElementNS('http://www.w3.org/2000/svg','text');el.setAttribute('x',x);el.setAttribute('y',y+4);el.textContent=t;$('ticks').appendChild(el);}
-function gauge(mbps,color){$('arc').style.strokeDashoffset=393*(1-frac(mbps));if(color)$('arc').style.stroke=color;
- $('bigV').textContent=mbps==null?'—':(mbps>=100?Math.round(mbps):mbps.toFixed(1));}
-const fmt=v=>v==null?'—':(v>=100?Math.round(v):v.toFixed(1));
-function stat(id,v,unit){$(id).innerHTML=fmt(v)+' <small>'+unit+'</small>';}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function pingTest(){
- const url=mode==='net'?CF+'/__down?bytes=0':'/api/ping';
- const times=[];
- for(let i=0;i<10;i++){const t0=performance.now();
-  try{await fetch(url+'&r='+Math.random(),{cache:'no-store'});}catch(e){continue;}
-  times.push(performance.now()-t0);await sleep(60);}
- if(!times.length)throw new Error('ping failed — server unreachable');
- times.sort((a,b)=>a-b);
- const median=times[Math.floor(times.length/2)];
- let jit=0;for(let i=1;i<times.length;i++)jit+=Math.abs(times[i]-times[i-1]);
- return{ping:median,jitter:times.length>1?jit/(times.length-1):0};
+function buildDial(){
+ const g=$('dialTicks');
+ const majors=[0,1,5,10,25,50,100,250,500,1000];
+ const minors=[0.5,2,3,7,15,35,75,150,350,750];
+ const tick=(v,major)=>{
+  const deg=-135+frac(v)*270, rad=(deg-90)*Math.PI/180;
+  const rOut=122, rIn=major?102:112;
+  const line=document.createElementNS(NS,'line');
+  line.setAttribute('x1',(150+Math.cos(rad)*rIn).toFixed(1));
+  line.setAttribute('y1',(150+Math.sin(rad)*rIn).toFixed(1));
+  line.setAttribute('x2',(150+Math.cos(rad)*rOut).toFixed(1));
+  line.setAttribute('y2',(150+Math.sin(rad)*rOut).toFixed(1));
+  line.setAttribute('stroke',v>=500?'#dc2626':v>=250?'#d97706':'#0f172a');
+  line.setAttribute('stroke-width',major?'3.2':'1.4');
+  g.appendChild(line);
+  if(major){
+   const tx=150+Math.cos(rad)*84, ty=150+Math.sin(rad)*84;
+   const txt=document.createElementNS(NS,'text');
+   txt.setAttribute('x',tx.toFixed(1));txt.setAttribute('y',(ty+6).toFixed(1));
+   txt.setAttribute('text-anchor','middle');
+   txt.setAttribute('fill',v>=500?'#b91c1c':v>=250?'#b45309':'#0f172a');
+   txt.setAttribute('font-family','-apple-system, BlinkMacSystemFont, "Arial Black", sans-serif');
+   txt.setAttribute('font-weight','900');txt.setAttribute('font-size','16');
+   txt.textContent=String(v);g.appendChild(txt);
+  }
+ };
+ minors.forEach(v=>tick(v,false));
+ majors.forEach(v=>tick(v,true));
 }
-// Generic throughput engine: workers run jobs that add bytes to a counter.
-async function throughput(kind){
- const DURATION=8000,WARMUP=1200,WORKERS=4;
- let bytes=0,done=false;const samples=[];const t0=performance.now();
- const url=kind==='down'
-   ?(mode==='net'?s=>CF+'/__down?bytes='+s:s=>'/api/down?bytes='+s)
-   :(mode==='net'?()=>CF+'/__up':()=>'/api/up');
- async function worker(){
-   let size=kind==='down'?1000000:262144;
-   while(!done){
-     try{
-       if(kind==='down'){
-         const res=await fetch(url(size)+'&r='+Math.random(),{cache:'no-store'});
-         const reader=res.body.getReader();
-         while(!done){const{done:d,value}=await reader.read();if(d)break;bytes+=value.length;}
-         try{await reader.cancel();}catch(e){}
-       }else{
-         const blob=new Blob([new Uint8Array(size)]);
-         await fetch(url(),{method:'POST',body:blob,cache:'no-store'});
-         if(!done)bytes+=size;
-       }
-     }catch(e){await sleep(150);}
-     size=Math.min(size*2,kind==='down'?25000000:4194304);
-   }
+buildDial();
+let shown=null; // smoothed needle value
+function gauge(mbps){
+ if(mbps==null){shown=null;$('needle').style.transform='rotate(-135deg)';$('dialDigital').textContent='--';return;}
+ // Ease the needle toward the live rate instead of jumping per sample.
+ shown=shown==null?mbps:shown+(mbps-shown)*0.45;
+ $('needle').style.transform='rotate('+(-135+frac(shown)*270).toFixed(1)+'deg)';
+ $('dialDigital').textContent=fmt(shown);
+}
+gauge(null);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// --- ping ---
+// v1 bugs (Andrew, Dec 15: ping 74 / jitter 55 vs Ookla 20 / 5):
+// the first sample carried the TLS handshake + radio wake-up, and
+// jitter was computed AFTER sorting the samples, which destroys
+// their order. Now: warm-up samples are discarded, jitter is the
+// mean change between consecutive samples in time order, and ping
+// is the median of the warmed-up samples. It still reads higher
+// than a native ping - it is a real HTTPS request to Cloudflare,
+// not an ICMP echo - but it is no longer polluted by setup cost.
+async function pingTest(){
+ const url=mode==='net'?CF+'/__down?bytes=0':'/api/ping?x=0';
+ const once=async()=>{const t0=performance.now();
+  await fetch(url+'&r='+Math.random(),{cache:'no-store'});
+  return performance.now()-t0;};
+ for(let i=0;i<3;i++){try{await once();}catch(e){} await sleep(40);} // warm-up, discarded
+ const times=[];
+ for(let i=0;i<20;i++){
+  try{times.push(await once());}catch(e){}
+  await sleep(30);
  }
- const workers=Array.from({length:WORKERS},worker);
+ if(!times.length)throw new Error('ping failed — server unreachable');
+ let jit=0;
+ for(let i=1;i<times.length;i++)jit+=Math.abs(times[i]-times[i-1]);
+ const sorted=[...times].sort((a,b)=>a-b);
+ return{ping:sorted[Math.floor(sorted.length/2)],
+        jitter:times.length>1?jit/(times.length-1):0};
+}
+// --- throughput ---
+// v1 bugs (Andrew, Dec 15: 87.7 down vs Ookla 357, phone unmoved):
+// only 4 workers ramping 1MB->2MB->... chunks, an 8s average that
+// included the slow ramp, and upload bytes counted only after each
+// whole POST finished (in-flight bytes at the buzzer were lost).
+// Now: 8 download / 6 upload workers, big chunks from the start
+// (25MB down = Cloudflare's max, 2MB up), upload counted live via
+// XHR progress events, and the result is the 75th percentile of
+// 1-second window rates after a 1.5s warm-up - sustained near-peak,
+// the same spirit as Ookla/Cloudflare discarding the ramp - instead
+// of a flat average dragged down by it. Stops early at a byte cap
+// so a fast link does not burn hundreds of MB proving itself.
+async function throughput(kind){
+ const DURATION=10000,WARMUP=1500,WORKERS=kind==='down'?8:6;
+ const CAP=kind==='down'?220_000_000:30_000_000;
+ let bytes=0,done=false;const samples=[];const t0=performance.now();
+ const controllers=[];
+ async function downWorker(){
+  const ctl=new AbortController();controllers.push(ctl);
+  while(!done){
+   try{
+    const size=mode==='net'?25000000:25000000;
+    const url=(mode==='net'?CF+'/__down?bytes='+size:'/api/down?bytes='+size)+'&r='+Math.random();
+    const res=await fetch(url,{cache:'no-store',signal:ctl.signal});
+    const reader=res.body.getReader();
+    while(!done){const{done:d,value}=await reader.read();if(d)break;bytes+=value.length;}
+    try{await reader.cancel();}catch(e){}
+   }catch(e){if(!done)await sleep(150);}
+  }
+ }
+ const upBlob=new Blob([new Uint8Array(2000000)]);
+ function upWorker(){
+  return new Promise(resolve=>{
+   const step=()=>{
+    if(done){resolve();return;}
+    const xhr=new XMLHttpRequest();controllers.push(xhr);
+    let last=0;
+    xhr.open('POST',(mode==='net'?CF+'/__up':'/api/up')+'?r='+Math.random(),true);
+    xhr.upload.onprogress=e=>{if(e.loaded>last){bytes+=e.loaded-last;last=e.loaded;}};
+    xhr.onloadend=()=>{if(done)resolve();else setTimeout(step,30);};
+    xhr.onerror=()=>{if(done)resolve();else setTimeout(step,200);};
+    try{xhr.send(upBlob);}catch(e){setTimeout(step,200);}
+   };
+   step();
+  });
+ }
+ const workers=Array.from({length:WORKERS},()=>kind==='down'?downWorker():upWorker());
  const timer=setInterval(()=>{
-   const now=performance.now();samples.push([now,bytes]);
-   const recent=samples.filter(s=>now-s[0]<=1500);
-   if(recent.length>1){const dt=(now-recent[0][0])/1000;
-     gauge((bytes-recent[0][1])*8/dt/1e6,kind==='down'?'var(--accent)':'var(--up)');}
-   $('phase').textContent=(kind==='down'?'↓ Downloading… ':'↑ Uploading… ')+Math.min(100,Math.round((now-t0)/DURATION*100))+'%';
+  const now=performance.now();samples.push([now,bytes]);
+  const recent=samples.filter(s=>now-s[0]<=1000);
+  if(recent.length>1){const dt=(now-recent[0][0])/1000;
+   gauge((bytes-recent[0][1])*8/dt/1e6);}
+  const pct=Math.min(100,Math.round(Math.max((now-t0)/DURATION,bytes/CAP)*100));
+  setPhase((kind==='down'?'↓ Downloading… ':'↑ Uploading… ')+pct+'%',
+           kind==='down'?'zone-down':'zone-up');
  },200);
- await sleep(DURATION);done=true;clearInterval(timer);
- const end=performance.now();
- // Final rate from post-warmup window.
- const start=samples.find(s=>s[0]-t0>=WARMUP)||samples[0]||[t0,0];
- const secs=(end-start[0])/1000;
- const mbps=secs>0?(bytes-start[1])*8/secs/1e6:0;
- gauge(mbps,kind==='down'?'var(--accent)':'var(--up)');
+ while(performance.now()-t0<DURATION&&bytes<CAP)await sleep(100);
+ done=true;clearInterval(timer);
+ controllers.forEach(c=>{try{c.abort();}catch(e){}});
+ samples.push([performance.now(),bytes]);
+ // 1-second window rates after warm-up; 75th percentile = sustained
+ // near-peak without letting one spike (or the ramp) decide.
+ const rates=[];
+ for(let i=0;i<samples.length;i++){
+  const[ti,bi]=samples[i];
+  if(ti-t0<WARMUP)continue;
+  const prev=samples.filter(s=>ti-s[0]>=900&&ti-s[0]<=1300).pop();
+  if(prev&&ti>prev[0])rates.push((bi-prev[1])*8/((ti-prev[0])/1000)/1e6);
+ }
+ let mbps;
+ if(rates.length){
+  rates.sort((a,b)=>a-b);
+  mbps=rates[Math.min(rates.length-1,Math.floor(rates.length*0.75))];
+ }else{
+  const secs=(performance.now()-t0)/1000;
+  mbps=secs>0?bytes*8/secs/1e6:0;
+ }
+ gauge(mbps);
  return mbps;
 }
 function saveHistory(r){
@@ -146,23 +284,27 @@ function renderHistory(){
  if(!h.length){$('history').innerHTML='';return;}
  $('history').innerHTML='<h2>Recent tests (this device)</h2>'+h.map(r=>
   '<div><span>'+new Date(r.t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+
-  ' · '+(r.mode==='net'?'Internet':'Home NUC')+'</span><span>↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmt(r.ping)+' ms</span></div>').join('');
+  ' · '+(r.mode==='net'?'Internet':'Home NUC')+'</span><span>↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms</span></div>').join('');
 }
 renderHistory();
 $('go').onclick=async()=>{
  if(running)return;running=true;$('go').disabled=true;$('go').textContent='…';
- gauge(null);stat('sDown',null,'Mbps');stat('sUp',null,'Mbps');stat('sPing',null,'ms');stat('sJit',null,'ms');
+ gauge(null);stat('sDown',null,'Mbps');stat('sUp',null,'Mbps');stat('sPing',null,'ms',true);stat('sJit',null,'ms',true);
  try{
-   $('phase').textContent='Pinging…';
-   const{ping,jitter}=await pingTest();
-   stat('sPing',ping,'ms');stat('sJit',jitter,'ms');
-   const down=await throughput('down');stat('sDown',down,'Mbps');
-   const up=await throughput('up');stat('sUp',up,'Mbps');
-   $('phase').textContent='Done — ↓ '+fmt(down)+' Mbps, ↑ '+fmt(up)+' Mbps, ping '+fmt(ping)+' ms.';
-   saveHistory({t:Date.now(),mode,down,up,ping,jitter});
+  setPhase('Pinging…','zone-ping');
+  const{ping,jitter}=await pingTest();
+  stat('sPing',ping,'ms',true);stat('sJit',jitter,'ms',true);
+  const down=await throughput('down');stat('sDown',down,'Mbps');
+  shown=null; // needle re-aims from rest for the upload leg
+  const up=await throughput('up');stat('sUp',up,'Mbps');
+  // Park the needle on the download result - that is the headline
+  // number; v1 left it sitting on the tiny upload value.
+  gauge(down);
+  setPhase('Done — ↓ '+fmt(down)+' Mbps, ↑ '+fmt(up)+' Mbps, ping '+fmtMs(ping)+' ms','zone-done');
+  saveHistory({t:Date.now(),mode,down,up,ping,jitter});
  }catch(e){
-   $('phase').textContent='Test failed: '+e.message+'. Check the connection and tap GO again.';
-   gauge(null);
+  setPhase('Test failed: '+e.message+'. Check the connection and tap GO again.','zone-fail');
+  gauge(null);
  }
  running=false;$('go').disabled=false;$('go').textContent='GO';
 };

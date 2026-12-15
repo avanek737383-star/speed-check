@@ -20,6 +20,13 @@ try:
     assert urllib.request.urlopen(req).read() == b"50000"
     page = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/").read().decode()
     assert "Speed Check" in page and "speed.cloudflare.com" in page
+    # v2.0.0 tachometer + methodology (Andrew Dec 15 vs Ookla)
+    for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
+                   "upload.onprogress","WORKERS=kind==='down'?8:6","220_000_000",
+                   "fmtMs","max-width:calc(100% - 218px)","overscroll-behavior:contain"]:
+        assert needle in page, needle
+    # jitter in time order: successive-diff loop runs before any sorting
+    assert page.index("Math.abs(times[i]-times[i-1])") < page.index("const sorted=[...times]")
     print("speed-check tests pass")
 finally:
     proc.terminate()

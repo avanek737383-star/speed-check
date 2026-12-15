@@ -5,7 +5,8 @@ Speedtest app, living in the Service Launcher fleet on the NUC.
 
 - **Internet mode** measures this device's current connection (Wi-Fi,
   cellular, campus) against Cloudflare's nearest edge, entirely in the
-  browser: ping, jitter, download, upload with a live gauge.
+  browser: ping, jitter, download, upload with a live tachometer dial (same
+  Auto Meter style as the Decibel Meter).
 - **Home NUC mode** measures the device↔NUC link (LAN at home, Tailscale
   path away) using this server's `/api/ping`, `/api/down`, `/api/up`
   endpoints.
@@ -20,3 +21,38 @@ OpenRC service `speed-check`, exposed tailnet-only via Tailscale Serve
 on port 8474.
 
 Version: see `VERSION`.
+
+## v2.0.0 (Dec 15, 2026)
+
+Andrew's first real run vs the Ookla app, phone unmoved: 87.7 down /
+1.9 up / ping 74 / jitter 55 here vs 357 / 2.88 / 20 / 5 in Ookla.
+Real bugs found and fixed:
+
+- **Jitter was computed after sorting** the ping samples, destroying
+  their order; it is now the mean change between consecutive samples.
+- **Ping included setup cost**: the first sample carried the TLS
+  handshake and radio wake-up. Three warm-up samples are now
+  discarded; ping is the median of 20 warmed-up samples. It still
+  reads higher than a native ping - it is an HTTPS request to
+  Cloudflare, not an ICMP echo to a nearby Ookla server.
+- **Download was starved**: 4 workers ramping 1MB chunks and a flat
+  8s average that included the ramp. Now 8 workers, 25MB chunks
+  (Cloudflare's max) from the start, result = 75th percentile of
+  1-second window rates after a 1.5s warm-up (sustained near-peak).
+- **Upload lost in-flight bytes**: bytes counted only after each
+  whole POST finished. Now 6 workers counted live via XHR upload
+  progress events.
+- Early stop at a byte cap (220MB down / 30MB up) so a fast link
+  does not burn hundreds of MB; in-flight requests are aborted.
+- **Tachometer redesign** like the Decibel Meter: bezel, white face,
+  red needle easing toward the live rate, digital window, zone pill
+  (readable in both themes). Log scale 0-1000 Mbps. The needle parks
+  on the download result when done instead of the tiny upload value.
+- Formatting: whole numbers at >=100 Mbps, one decimal 10-100, two
+  decimals under 10, whole-ms ping/jitter. Header/mode buttons clear
+  the launcher Awake/X row; page is its own scroll container.
+
+Honest limit: a browser test still will not match native Ookla on
+fast 5G - Ookla opens many connections to its own nearby server,
+Safari multiplexes this over far fewer connections to Cloudflare.
+Expect closer and steadier, not identical.
