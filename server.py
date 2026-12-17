@@ -24,8 +24,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
     def _no_store(self):
+        self._cache_header_sent = True
         self.send_header("Cache-Control", "no-store")
         self.send_header("Access-Control-Allow-Origin", "*")
+
+    def send_response(self, *a, **kw):
+        self._cache_header_sent = False
+        super().send_response(*a, **kw)
+
+    def end_headers(self):
+        # Static page (Andrew Dec 17): SimpleHTTPRequestHandler sends
+        # only Last-Modified, so iOS Safari heuristically caches the
+        # HTML and reopening the launcher served the pre-update UI
+        # (green Done pill, short upload) with no revalidation.
+        # no-cache = store but ALWAYS revalidate (cheap 304 when
+        # unchanged via If-Modified-Since), so updates load on the
+        # next open with no Safari cache clear. API paths already
+        # sent no-store via _no_store and are left alone.
+        if not getattr(self, "_cache_header_sent", False):
+            self.send_header("Cache-Control", "no-cache, must-revalidate")
+        super().end_headers()
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)

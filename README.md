@@ -22,6 +22,13 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.2.2 (Dec 17, 2026)
+- Cache fix (Andrew: old UI after reopening launcher): static page now
+  sends Cache-Control: no-cache, must-revalidate instead of bare
+  Last-Modified, so Safari revalidates every open (304 when unchanged)
+  and updates appear without clearing cache/cookies. Launcher also
+  cache-busts the iframe URL per open to bypass already-cached copies.
+
 ## v2.2.1 (Dec 17, 2026)
 
 After the test finishes the needle holds the download result for a beat,

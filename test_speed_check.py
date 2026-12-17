@@ -18,7 +18,10 @@ try:
     assert len(data) == 123456, len(data)
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/up", data=b"x" * 50000, method="POST")
     assert urllib.request.urlopen(req).read() == b"50000"
-    page = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/").read().decode()
+    resp = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/")
+    # v2.2.2: page must revalidate every open (no heuristic Safari cache)
+    assert resp.headers.get("Cache-Control") == "no-cache, must-revalidate", resp.headers.get("Cache-Control")
+    page = resp.read().decode()
     assert "Speed Check" in page and "speed.cloudflare.com" in page
     # v2.0.0 tachometer + methodology (Andrew Dec 15 vs Ookla)
     for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
