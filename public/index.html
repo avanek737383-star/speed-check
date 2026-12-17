@@ -182,6 +182,27 @@ function gauge(mbps,snap){
  $('dialDigital').textContent=fmt(shown);
 }
 gauge(null);
+// Ookla-style finish: hold the result a beat, then the needle falls
+// slowly back to 0 (Andrew Dec 17) instead of parking forever. Digital
+// readout counts down with it; needle returns to red at rest.
+async function slowResetToZero(){
+ await sleep(1200);
+ const from=shown||0,t0=performance.now(),DUR=1800;
+ await new Promise(resolve=>{
+  const step=now=>{
+   const k=Math.min(1,(now-t0)/DUR),ease=1-Math.pow(1-k,3);
+   shown=from*(1-ease);
+   $('needle').style.transform='rotate('+(-135+frac(shown)*270).toFixed(1)+'deg)';
+   $('dialDigital').textContent=fmt(shown);
+   if(k<1)requestAnimationFrame(step);else resolve();
+  };
+  requestAnimationFrame(step);
+ });
+ shown=0;$('dialDigital').textContent=fmt(0);
+ $('needleBlade').setAttribute('fill','#ef4444');$('needleBlade').setAttribute('stroke','#991b1b');
+ $('needleHub').setAttribute('fill','#ef4444');$('needleHub').setAttribute('stroke','#991b1b');
+ $('needleDot').setAttribute('fill','#ff5a36');$('dialDigital').setAttribute('fill','#ff5a36');
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // --- ping ---
 // v1 bugs (Andrew, Dec 15: ping 74 / jitter 55 vs Ookla 20 / 5):
@@ -323,6 +344,7 @@ $('go').onclick=async()=>{
   gauge(down,true); // park exactly on download
   setPhase('Done — ↓ '+fmt(down)+' Mbps, ↑ '+fmt(up)+' Mbps, ping '+fmtMs(ping)+' ms','zone-done');
   saveHistory({t:Date.now(),mode,down,up,ping,jitter});
+  await slowResetToZero(); // needle drifts back to 0, Ookla-style
  }catch(e){
   setPhase('Test failed: '+e.message+'. Check the connection and tap GO again.','zone-fail');
   gauge(null);

@@ -29,7 +29,7 @@ try:
                    # v2.2.0: no disclaimer, no duplicate Done pill, needle
                    # rests at 0 between legs, green/purple needle, longer upload
                    "zone-hidden","gauge(0,true)","needleBlade","#16a34a","#8b5cf6",
-                   "150_000_000","kind==='down'?10000:12000"]:
+                   "150_000_000","kind==='down'?10000:12000","slowResetToZero","await slowResetToZero()"]:
         assert needle in page, needle
     # jitter in time order: successive-diff loop runs before any sorting
     assert page.index("Math.abs(times[i]-times[i-1])") < page.index("const sorted=[...times]")

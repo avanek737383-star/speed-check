@@ -22,6 +22,12 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.2.1 (Dec 17, 2026)
+
+After the test finishes the needle holds the download result for a beat,
+then falls slowly back to 0 like Ookla (digital readout counts down with
+it, needle returns to red at rest) instead of parking there forever.
+
 ## v2.2.0 (Dec 17, 2026)
 
 Andrew's library run (116 down / 122 up): the long disclaimer paragraph
