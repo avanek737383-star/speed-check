@@ -26,7 +26,7 @@ try:
     # v2.0.0 tachometer + methodology (Andrew Dec 15 vs Ookla)
     for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
                    "upload.onprogress","WORKERS=kind==='down'?8:6","220_000_000",
-                   "fmtMs","max-width:calc(100% - 218px)","overscroll-behavior:contain",
+                   "fmtMs","max-width:calc(100% - 218px)",
                    "(mbps-shown)*0.16","gauge(down,true)","body.embedded .wrap",
                    "now-s[0]<=2000","zone-up'?'#a78bfa",
                    # v2.2.0: no disclaimer, no duplicate Done pill, needle

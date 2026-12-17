@@ -22,6 +22,14 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.2.3 (Dec 17, 2026)
+- Scroll/format fix (Andrew: formatting mess, scroll broken): removed
+  html,body{height:100%} + body scroll-container lock (the Charades
+  bug -- iOS will not touch-scroll it inside the launcher iframe, so
+  stats/history were unreachable); document scrolls now. Dial compacted
+  350->308px and paddings tightened so dial+GO+stats fit one phone
+  screen, history below the fold.
+
 ## v2.2.2 (Dec 17, 2026)
 - Cache fix (Andrew: old UI after reopening launcher): static page now
   sends Cache-Control: no-cache, must-revalidate instead of bare
