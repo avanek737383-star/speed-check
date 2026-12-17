@@ -45,6 +45,7 @@ svg.dial{width:min(350px,88vw);height:auto;display:block;filter:drop-shadow(0 12
 .zone-up{background:rgba(167,139,250,.24);color:#c4b5fd;border-color:rgba(167,139,250,.65)}
 .zone-done{background:rgba(34,197,94,.22);color:#86efac;border-color:rgba(34,197,94,.6)}
 .zone-fail{background:rgba(239,68,68,.26);color:#fca5a5;border-color:rgba(239,68,68,.65)}
+.zone-hidden{display:none}
 @media (prefers-color-scheme:light){
  .zone-off{background:#e2e8f0;color:#334155;border-color:#94a3b8}
  .zone-ping{background:#e0f2fe;color:#075985;border-color:#0284c7}
@@ -63,7 +64,6 @@ svg.dial{width:min(350px,88vw);height:auto;display:block;filter:drop-shadow(0 12
 #history{margin-top:18px;color:var(--muted);font-size:13px}
 #history h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em}
 #history div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
-.note{color:var(--muted);font-size:12.5px;line-height:1.45;margin-top:14px}
 </style>
 </head>
 <body>
@@ -94,9 +94,9 @@ svg.dial{width:min(350px,88vw);height:auto;display:block;filter:drop-shadow(0 12
     <text x="150" y="238" text-anchor="middle" fill="#0f172a" font-size="21" font-weight="900" letter-spacing="1">Mbps</text>
     <text x="150" y="255" text-anchor="middle" fill="#334155" font-size="12" font-weight="800" letter-spacing="2">SPEED</text>
     <g id="needle">
-      <polygon points="146,166 154,166 151.6,40 148.4,40" fill="#ef4444" stroke="#991b1b" stroke-width="0.6"/>
-      <circle cx="150" cy="150" r="12" fill="#dc2626" stroke="#991b1b" stroke-width="1.5"/>
-      <circle cx="150" cy="150" r="5" fill="#f87171"/>
+      <polygon id="needleBlade" points="146,166 154,166 151.6,40 148.4,40" fill="#ef4444" stroke="#991b1b" stroke-width="0.6"/>
+      <circle id="needleHub" cx="150" cy="150" r="12" fill="#dc2626" stroke="#991b1b" stroke-width="1.5"/>
+      <circle id="needleDot" cx="150" cy="150" r="5" fill="#f87171"/>
     </g>
   </svg>
 </div>
@@ -108,7 +108,6 @@ svg.dial{width:min(350px,88vw);height:auto;display:block;filter:drop-shadow(0 12
   <div class="stat"><div class="k">Jitter</div><div class="v" id="sJit">— <small>ms</small></div></div>
 </div>
 <div id="history"></div>
-<p class="note" id="note"></p>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -116,10 +115,7 @@ if(window.self!==window.top)document.body.classList.add('embedded');
 const NS='http://www.w3.org/2000/svg';
 let mode='net', running=false;
 const CF='https://speed.cloudflare.com';
-const NOTES={
- net:'Internet mode measures this device’s current connection (Wi-Fi, cellular, campus — wherever you are) against Cloudflare’s nearest edge, in the browser. A browser test can’t perfectly match the native Ookla app: Ookla opens many connections to its own nearby server, while Safari multiplexes this test over far fewer connections to Cloudflare, so fast 5G downloads usually read lower here and ping reads higher. Nothing is stored anywhere except your history below, on this device. A fast connection can use a few hundred MB per test.',
- nuc:'Home NUC mode measures the link between this device and the NUC at home. On home Wi-Fi that’s your local network speed; away from home it’s the Tailscale path, so it can’t beat your home upload speed.'};
-function setMode(m){mode=m;$('mNet').classList.toggle('on',m==='net');$('mNuc').classList.toggle('on',m==='nuc');$('note').textContent=NOTES[m];}
+function setMode(m){mode=m;$('mNet').classList.toggle('on',m==='net');$('mNuc').classList.toggle('on',m==='nuc');}
 $('mNet').onclick=()=>{if(!running)setMode('net')};
 $('mNuc').onclick=()=>{if(!running)setMode('nuc')};
 setMode('net');
@@ -129,10 +125,19 @@ setMode('net');
 const fmt=v=>v==null?'—':(v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v.toFixed(2));
 const fmtMs=v=>v==null?'—':String(Math.round(v));
 function stat(id,v,unit,ms){$(id).innerHTML=(ms?fmtMs(v):fmt(v))+' <small>'+unit+'</small>';}
-function setPhase(text,zone){const el=$('phase');el.textContent=text;el.className='zone-pill '+zone;
- // Arrow color carries into the dial itself: green download, purple upload.
+function setPhase(text,zone){const el=$('phase');el.textContent=text;
+ // Done hides the pill: the stat cards below already carry the numbers,
+ // so a green "Done - down/up/ping" pill only duplicates them (Andrew Dec 17).
+ el.className='zone-pill '+zone+(zone==='zone-done'?' zone-hidden':'');
+ // Phase color carries into the dial itself: needle + digital readout
+ // green for download, purple for upload, red at rest.
  const c=zone==='zone-up'?'#a78bfa':zone==='zone-down'||zone==='zone-done'?'#22c55e':'#ff5a36';
- $('dialDigital').setAttribute('fill',c);}
+ const blade=zone==='zone-up'?'#8b5cf6':zone==='zone-down'||zone==='zone-done'?'#16a34a':'#ef4444';
+ const edge=zone==='zone-up'?'#4c1d95':zone==='zone-down'||zone==='zone-done'?'#14532d':'#991b1b';
+ $('dialDigital').setAttribute('fill',c);
+ $('needleBlade').setAttribute('fill',blade);$('needleBlade').setAttribute('stroke',edge);
+ $('needleHub').setAttribute('fill',blade);$('needleHub').setAttribute('stroke',edge);
+ $('needleDot').setAttribute('fill',c);}
 // --- tachometer: log scale 0..1000 Mbps, needle -135deg..+135deg ---
 const frac=v=>Math.min(1,Math.log10(1+Math.max(0,v))/Math.log10(1001));
 function buildDial(){
@@ -218,8 +223,10 @@ async function pingTest(){
 // of a flat average dragged down by it. Stops early at a byte cap
 // so a fast link does not burn hundreds of MB proving itself.
 async function throughput(kind){
- const DURATION=10000,WARMUP=1500,WORKERS=kind==='down'?8:6;
- const CAP=kind==='down'?220_000_000:30_000_000;
+ const DURATION=kind==='down'?10000:12000,WARMUP=1500,WORKERS=kind==='down'?8:6;
+ // Upload cap was 30MB: at Andrew's 122 Mbps library upload that ended
+ // the leg in ~2s. 150MB lets a fast upload actually sustain.
+ const CAP=kind==='down'?220_000_000:150_000_000;
  let bytes=0,done=false;const samples=[];const t0=performance.now();
  const controllers=[];
  async function downWorker(){
@@ -306,6 +313,9 @@ $('go').onclick=async()=>{
   const{ping,jitter}=await pingTest();
   stat('sPing',ping,'ms',true);stat('sJit',jitter,'ms',true);
   const down=await throughput('down');stat('sDown',down,'Mbps');
+  // Ookla-style breather: needle falls back to 0 between legs so the
+  // download-to-upload switch is unmistakable (Andrew Dec 17).
+  setPhase('↓ Download done — resting…','zone-off');gauge(0,true);await sleep(900);
   shown=null; // needle re-aims from rest for the upload leg
   const up=await throughput('up');stat('sUp',up,'Mbps');
   // Park the needle on the download result - that is the headline

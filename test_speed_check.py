@@ -25,11 +25,17 @@ try:
                    "upload.onprogress","WORKERS=kind==='down'?8:6","220_000_000",
                    "fmtMs","max-width:calc(100% - 218px)","overscroll-behavior:contain",
                    "(mbps-shown)*0.16","gauge(down,true)","body.embedded .wrap",
-                   "now-s[0]<=2000","zone-up'?'#a78bfa"]:
+                   "now-s[0]<=2000","zone-up'?'#a78bfa",
+                   # v2.2.0: no disclaimer, no duplicate Done pill, needle
+                   # rests at 0 between legs, green/purple needle, longer upload
+                   "zone-hidden","gauge(0,true)","needleBlade","#16a34a","#8b5cf6",
+                   "150_000_000","kind==='down'?10000:12000"]:
         assert needle in page, needle
     # jitter in time order: successive-diff loop runs before any sorting
     assert page.index("Math.abs(times[i]-times[i-1])") < page.index("const sorted=[...times]")
     assert page.index('id="phase"') < page.index('<svg class="dial"')
+    assert "long disclaimer" not in page and "Ookla opens many connections" not in page
+    assert 'id="note"' not in page and "const NOTES" not in page
     print("speed-check tests pass")
 finally:
     proc.terminate()

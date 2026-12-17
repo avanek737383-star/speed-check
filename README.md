@@ -22,6 +22,16 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.2.0 (Dec 17, 2026)
+
+Andrew's library run (116 down / 122 up): the long disclaimer paragraph
+at the bottom is gone, the green Done pill no longer duplicates the stat
+cards below it (phase pill hides when done), the needle falls back to 0
+for a beat between download and upload like Ookla, the needle itself
+turns green for download and purple for upload (not just the digital
+readout), and the upload leg runs longer - its 30MB byte cap was ending
+a 122 Mbps upload in about 2 seconds; now 12s / 150MB cap.
+
 ## v2.1.0 (Dec 17, 2026)
 
 Andrew's bus run: needle swung high / way low / middle, no clear
