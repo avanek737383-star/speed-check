@@ -22,6 +22,17 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.1.0 (Dec 17, 2026)
+
+Andrew's bus run: needle swung high / way low / middle, no clear
+download-to-upload switch, and it parked at 255 after a 538 Mbps
+download. Fixes: stronger EMA needle smoothing (alpha 0.16, 2-second
+rate window), final results snap exactly (parking lands on the real
+download number), phase banner moved above the dial at full width
+with arrow + color (green downloading, purple uploading, digital
+readout tinted to match), and embedded-in-launcher top padding so
+the mode buttons clear the floating Awake/X row.
+
 ## v2.0.0 (Dec 15, 2026)
 
 Andrew's first real run vs the Ookla app, phone unmoved: 87.7 down /

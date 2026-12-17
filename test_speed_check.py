@@ -23,10 +23,13 @@ try:
     # v2.0.0 tachometer + methodology (Andrew Dec 15 vs Ookla)
     for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
                    "upload.onprogress","WORKERS=kind==='down'?8:6","220_000_000",
-                   "fmtMs","max-width:calc(100% - 218px)","overscroll-behavior:contain"]:
+                   "fmtMs","max-width:calc(100% - 218px)","overscroll-behavior:contain",
+                   "(mbps-shown)*0.16","gauge(down,true)","body.embedded .wrap",
+                   "now-s[0]<=2000","zone-up'?'#a78bfa"]:
         assert needle in page, needle
     # jitter in time order: successive-diff loop runs before any sorting
     assert page.index("Math.abs(times[i]-times[i-1])") < page.index("const sorted=[...times]")
+    assert page.index('id="phase"') < page.index('<svg class="dial"')
     print("speed-check tests pass")
 finally:
     proc.terminate()
