@@ -18,19 +18,12 @@ html{background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif}
 .wrap{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(28px + env(safe-area-inset-bottom))}
 /* Title sits on the same floating level as the launcher Awake/X row
-   (52px tall, safe-area + 10px), width-capped clear of it; the mode
-   buttons live below that row instead of sliding underneath it. */
+   (52px tall, safe-area + 10px), width-capped clear of it. Embedded
+   mode must NOT push the page down or the title drops below that row
+   (Andrew Dec 17); the dial card starts below the header. */
 header{height:52px;display:flex;align-items:center;gap:8px;max-width:calc(100% - 218px)}
 header h1{font-size:20px;margin:0;white-space:nowrap}
 @media (min-width:701px){header{max-width:none}}
-.mode{display:flex;gap:8px;margin:8px 0 4px}
-/* Embedded in Service Launcher, floating Awake/X sit over the top-right;
-   push the whole page below them so mode buttons never slide under. */
-body.embedded .wrap{padding-top:calc(env(safe-area-inset-top) + 84px)}
-body.embedded header{max-width:none}
-.mode button{flex:1;padding:10px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:15px;font-weight:700;cursor:pointer}
-.mode button.on{color:var(--text);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.mode small{display:block;font-weight:500;font-size:12px;margin-top:2px}
 /* Tachometer dial, same Auto Meter style as the Decibel Meter
    (Andrew, Dec 15): dark bezel, white face, red needle, digital
    window. Log scale 0-1000 Mbps so 2 Mbps upload and 350 Mbps
@@ -72,11 +65,7 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 </head>
 <body>
 <div class="wrap">
-<header><span style="font-size:22px">🚀</span><h1>Speed Check</h1></header>
-<div class="mode" role="tablist">
-  <button id="mNet" class="on">🌐 Internet<small>this device ↔ Cloudflare edge</small></button>
-  <button id="mNuc">🏠 Home NUC<small>this device ↔ NUC at home</small></button>
-</div>
+<header><span style="font-size:22px">🛜</span><h1>Speed Check</h1></header>
 <div class="dial-card">
   <div class="zone-pill zone-off" id="phase">Ready — tap GO</div>
   <svg class="dial" viewBox="0 0 300 300" role="img" aria-label="Speed tachometer">
@@ -117,12 +106,8 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 const $=id=>document.getElementById(id);
 if(window.self!==window.top)document.body.classList.add('embedded');
 const NS='http://www.w3.org/2000/svg';
-let mode='net', running=false;
+let running=false;
 const CF='https://speed.cloudflare.com';
-function setMode(m){mode=m;$('mNet').classList.toggle('on',m==='net');$('mNuc').classList.toggle('on',m==='nuc');}
-$('mNet').onclick=()=>{if(!running)setMode('net')};
-$('mNuc').onclick=()=>{if(!running)setMode('nuc')};
-setMode('net');
 // --- formatting: Ookla-style precision, no fake decimals ---
 // >=100 Mbps: whole number (357). 10-100: one decimal (87.7).
 // Under 10: two decimals (2.88). Ping/jitter: whole ms.
@@ -218,7 +203,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // than a native ping - it is a real HTTPS request to Cloudflare,
 // not an ICMP echo - but it is no longer polluted by setup cost.
 async function pingTest(){
- const url=mode==='net'?CF+'/__down?bytes=0':'/api/ping?x=0';
+ const url=CF+'/__down?bytes=0';
  const once=async()=>{const t0=performance.now();
   await fetch(url+'&r='+Math.random(),{cache:'no-store'});
   return performance.now()-t0;};
@@ -258,8 +243,8 @@ async function throughput(kind){
   const ctl=new AbortController();controllers.push(ctl);
   while(!done){
    try{
-    const size=mode==='net'?25000000:25000000;
-    const url=(mode==='net'?CF+'/__down?bytes='+size:'/api/down?bytes='+size)+'&r='+Math.random();
+    const size=25000000;
+    const url=CF+'/__down?bytes='+size+'&r='+Math.random();
     const res=await fetch(url,{cache:'no-store',signal:ctl.signal});
     const reader=res.body.getReader();
     while(!done){const{done:d,value}=await reader.read();if(d)break;bytes+=value.length;}
@@ -274,7 +259,7 @@ async function throughput(kind){
     if(done){resolve();return;}
     const xhr=new XMLHttpRequest();controllers.push(xhr);
     let last=0;
-    xhr.open('POST',(mode==='net'?CF+'/__up':'/api/up')+'?r='+Math.random(),true);
+    xhr.open('POST',CF+'/__up?r='+Math.random(),true);
     xhr.upload.onprogress=e=>{if(e.loaded>last){bytes+=e.loaded-last;last=e.loaded;}};
     xhr.onloadend=()=>{if(done)resolve();else setTimeout(step,30);};
     xhr.onerror=()=>{if(done)resolve();else setTimeout(step,200);};
@@ -327,7 +312,7 @@ function renderHistory(){
  if(!h.length){$('history').innerHTML='';return;}
  $('history').innerHTML='<h2>Recent tests (this device)</h2>'+h.map(r=>
   '<div><span>'+new Date(r.t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+
-  ' · '+(r.mode==='net'?'Internet':'Home NUC')+'</span><span>↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms</span></div>').join('');
+  ' · '+(r.mode==='nuc'?'Home NUC':'Internet')+'</span><span>↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms</span></div>').join('');
 }
 renderHistory();
 $('go').onclick=async()=>{
@@ -347,7 +332,7 @@ $('go').onclick=async()=>{
   // number; v1 left it sitting on the tiny upload value.
   gauge(down,true); // park exactly on download
   setPhase('Done — ↓ '+fmt(down)+' Mbps, ↑ '+fmt(up)+' Mbps, ping '+fmtMs(ping)+' ms','zone-done');
-  saveHistory({t:Date.now(),mode,down,up,ping,jitter});
+  saveHistory({t:Date.now(),down,up,ping,jitter});
   await slowResetToZero(); // needle drifts back to 0, Ookla-style
  }catch(e){
   setPhase('Test failed: '+e.message+'. Check the connection and tap GO again.','zone-fail');

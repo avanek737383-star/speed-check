@@ -3,13 +3,12 @@
 Ad-free, account-free speed test — a personal replacement for the Ookla
 Speedtest app, living in the Service Launcher fleet on the NUC.
 
-- **Internet mode** measures this device's current connection (Wi-Fi,
-  cellular, campus) against Cloudflare's nearest edge, entirely in the
-  browser: ping, jitter, download, upload with a live tachometer dial (same
-  Auto Meter style as the Decibel Meter).
-- **Home NUC mode** measures the device↔NUC link (LAN at home, Tailscale
-  path away) using this server's `/api/ping`, `/api/down`, `/api/up`
-  endpoints.
+It measures this device's current connection (Wi-Fi, cellular, campus)
+against Cloudflare's nearest edge, entirely in the browser: ping, jitter,
+download, upload with a live tachometer dial (same Auto Meter style as
+the Decibel Meter). Internet-only for now (Andrew, Dec 17, 2026); the
+server's `/api/ping`, `/api/down`, `/api/up` endpoints remain but no
+longer have a UI toggle.
 
 History is kept in the browser's localStorage on the testing device only.
 No ads, no tracking, no account.
@@ -21,6 +20,14 @@ OpenRC service `speed-check`, exposed tailnet-only via Tailscale Serve
 on port 8474.
 
 Version: see `VERSION`.
+
+## v2.3.0 (Dec 17, 2026)
+- Title level with Awake/X, Internet-only, Wi-Fi icon (Andrew): embedded
+  mode no longer pushes the page 84px down, so the 🛜 Speed Check title
+  sits on the same row as the launcher's floating Awake/X. The
+  Internet/Home NUC toggle is removed -- tests always run against
+  Cloudflare's edge. Rocket emoji replaced with 🛜 (the rocket is the
+  Service Launcher hub's own icon).
 
 ## v2.2.3 (Dec 17, 2026)
 - Scroll/format fix (Andrew: formatting mess, scroll broken): removed

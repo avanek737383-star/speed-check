@@ -27,7 +27,7 @@ try:
     for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
                    "upload.onprogress","WORKERS=kind==='down'?8:6","220_000_000",
                    "fmtMs","max-width:calc(100% - 218px)",
-                   "(mbps-shown)*0.16","gauge(down,true)","body.embedded .wrap",
+                   "(mbps-shown)*0.16","gauge(down,true)",
                    "now-s[0]<=2000","zone-up'?'#a78bfa",
                    # v2.2.0: no disclaimer, no duplicate Done pill, needle
                    # rests at 0 between legs, green/purple needle, longer upload
@@ -39,6 +39,12 @@ try:
     assert page.index('id="phase"') < page.index('<svg class="dial"')
     assert "long disclaimer" not in page and "Ookla opens many connections" not in page
     assert 'id="note"' not in page and "const NOTES" not in page
+    # v2.3.0: title level with Awake/X (no embedded push-down), Internet-only
+    # (no mode toggle), Wi-Fi emoji instead of the hub's rocket
+    assert "🛜" in page and "🚀" not in page
+    assert 'id="mNet"' not in page and 'id="mNuc"' not in page and "setMode" not in page
+    assert "body.embedded .wrap" not in page and "84px" not in page
+    assert "CF+'/__up?r='" in page and "'/api/up'" not in page
     print("speed-check tests pass")
 finally:
     proc.terminate()
