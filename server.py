@@ -7,13 +7,60 @@ runs entirely in the browser against Cloudflare's edge; this server
 is not involved in that measurement.
 """
 import http.server
+import json
 import os
+import threading
+import time
 import urllib.parse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, "public")
 CHUNK = os.urandom(65536)  # incompressible-ish payload, reused
 MAX_BYTES = 200_000_000
+# Persistent test history (Andrew Dec 23: like the Speedtest app, not
+# just this session/device). Stored server-side on the NUC so every
+# device opening Speed Check sees the same recent tests. Tailnet-only
+# service; entries are validated and capped.
+HISTORY_FILE = os.environ.get("SPEEDCHECK_HISTORY", os.path.join(ROOT, "history.json"))
+HISTORY_MAX = 100
+_history_lock = threading.Lock()
+
+
+def _load_history():
+    try:
+        with open(HISTORY_FILE) as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _save_history(entries):
+    tmp = HISTORY_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(entries, f)
+    os.replace(tmp, HISTORY_FILE)
+
+
+def _clean_entry(raw):
+    try:
+        entry = {
+            "t": int(raw.get("t") or int(time.time() * 1000)),
+            "down": float(raw["down"]),
+            "up": float(raw["up"]),
+            "ping": float(raw["ping"]),
+            "jitter": float(raw.get("jitter") or 0),
+        }
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (0 < entry["t"] < 4102444800000):
+        return None
+    for k in ("down", "up", "ping", "jitter"):
+        if not (0 <= entry[k] <= 100000):
+            return None
+    if raw.get("mode") in ("internet", "nuc"):
+        entry["mode"] = raw["mode"]
+    return entry
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -77,6 +124,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 pass
             return
+        if parsed.path == "/api/history":
+            with _history_lock:
+                entries = _load_history()
+            body = json.dumps({"history": entries}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self._no_store()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if parsed.path == "/api/health":
             try:
                 with open(os.path.join(ROOT, "VERSION")) as f:
@@ -95,6 +153,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/history":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0 or length > 4096:
+                self.send_error(400)
+                return
+            try:
+                raw = json.loads(self.rfile.read(length))
+            except ValueError:
+                self.send_error(400)
+                return
+            entry = _clean_entry(raw if isinstance(raw, dict) else {})
+            if entry is None:
+                self.send_error(400)
+                return
+            with _history_lock:
+                entries = _load_history()
+                # Dedupe by timestamp+result so re-posting a migrated
+                # localStorage entry (or a retry) never doubles it.
+                entries = [e for e in entries if not (
+                    e.get("t") == entry["t"] and e.get("down") == entry["down"]
+                    and e.get("up") == entry["up"])]
+                entries.append(entry)
+                entries.sort(key=lambda e: e.get("t", 0), reverse=True)
+                entries = entries[:HISTORY_MAX]
+                _save_history(entries)
+            body = json.dumps({"history": entries}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self._no_store()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if parsed.path == "/api/up":
             length = int(self.headers.get("Content-Length") or 0)
             remaining = length

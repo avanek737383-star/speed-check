@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-import os, subprocess, sys, time, urllib.request
+import json, os, subprocess, sys, tempfile, time, urllib.request
 
 PORT = 18115
-env = dict(os.environ, PORT=str(PORT))
+env = dict(os.environ, PORT=str(PORT), SPEEDCHECK_HISTORY=os.path.join(tempfile.mkdtemp(), "history.json"))
 proc = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "server.py")], env=env)
 try:
     for _ in range(50):
@@ -18,6 +18,21 @@ try:
     assert len(data) == 123456, len(data)
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/up", data=b"x" * 50000, method="POST")
     assert urllib.request.urlopen(req).read() == b"50000"
+    # v2.4.0: persistent server-side history (Andrew Dec 23)
+    hist = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/history").read())
+    assert hist == {"history": []}, hist
+    entry = {"t": 1766500000000, "down": 395.2, "up": 118.4, "ping": 99, "jitter": 32}
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/history",
+        data=json.dumps(entry).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    hist = json.loads(urllib.request.urlopen(req).read())
+    assert len(hist["history"]) == 1 and hist["history"][0]["down"] == 395.2, hist
+    # re-posting the same entry (migration/retry) dedupes, never doubles
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/history",
+        data=json.dumps(entry).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    hist = json.loads(urllib.request.urlopen(req).read())
+    assert len(hist["history"]) == 1, hist
+    hist = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/history").read())
+    assert len(hist["history"]) == 1 and hist["history"][0]["up"] == 118.4, hist
     resp = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/")
     # v2.2.2: page must revalidate every open (no heuristic Safari cache)
     assert resp.headers.get("Cache-Control") == "no-cache, must-revalidate", resp.headers.get("Cache-Control")
@@ -27,8 +42,8 @@ try:
     for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
                    "upload.onprogress","WORKERS=kind==='down'?8:6","220_000_000",
                    "fmtMs","max-width:calc(100% - 218px)",
-                   "(mbps-shown)*0.16","gauge(down,true)",
-                   "now-s[0]<=2000","zone-up'?'#a78bfa",
+                   "(mbps-shown)*0.16",
+                   "now-s[0]<=2000","zone-done'?'#a78bfa",
                    # v2.2.0: no disclaimer, no duplicate Done pill, needle
                    # rests at 0 between legs, green/purple needle, longer upload
                    "zone-hidden","gauge(0,true)","needleBlade","#16a34a","#8b5cf6",
@@ -45,6 +60,13 @@ try:
     assert 'id="mNet"' not in page and 'id="mNuc"' not in page and "setMode" not in page
     assert "body.embedded .wrap" not in page and "84px" not in page
     assert "CF+'/__up?r='" in page and "'/api/up'" not in page
+    # v2.4.0: server history UI + fade from upload, no download jump
+    for needle in ["/api/history", "loadHistory()", "speedcheck-history-migrated",
+                   "<h2>Recent tests</h2>", "Fade to 0 from the end-of-upload",
+                   "zone==='zone-up'||zone==='zone-done'"]:
+        assert needle in page, needle
+    assert "gauge(down,true)" not in page
+    assert "Recent tests (this device)" not in page
     print("speed-check tests pass")
 finally:
     proc.terminate()

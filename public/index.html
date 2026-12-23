@@ -120,9 +120,9 @@ function setPhase(text,zone){const el=$('phase');el.textContent=text;
  el.className='zone-pill '+zone+(zone==='zone-done'?' zone-hidden':'');
  // Phase color carries into the dial itself: needle + digital readout
  // green for download, purple for upload, red at rest.
- const c=zone==='zone-up'?'#a78bfa':zone==='zone-down'||zone==='zone-done'?'#22c55e':'#ff5a36';
- const blade=zone==='zone-up'?'#8b5cf6':zone==='zone-down'||zone==='zone-done'?'#16a34a':'#ef4444';
- const edge=zone==='zone-up'?'#4c1d95':zone==='zone-down'||zone==='zone-done'?'#14532d':'#991b1b';
+ const c=zone==='zone-up'||zone==='zone-done'?'#a78bfa':zone==='zone-down'?'#22c55e':'#ff5a36';
+ const blade=zone==='zone-up'||zone==='zone-done'?'#8b5cf6':zone==='zone-down'?'#16a34a':'#ef4444';
+ const edge=zone==='zone-up'||zone==='zone-done'?'#4c1d95':zone==='zone-down'?'#14532d':'#991b1b';
  $('dialDigital').setAttribute('fill',c);
  $('needleBlade').setAttribute('fill',blade);$('needleBlade').setAttribute('stroke',edge);
  $('needleHub').setAttribute('fill',blade);$('needleHub').setAttribute('stroke',edge);
@@ -302,19 +302,48 @@ async function throughput(kind){
  gauge(mbps,true);
  return mbps;
 }
-function saveHistory(r){
- try{const h=JSON.parse(localStorage.getItem('speedcheck-history')||'[]');
-  h.unshift(r);localStorage.setItem('speedcheck-history',JSON.stringify(h.slice(0,8)));}catch(e){}
- renderHistory();
+// Persistent history, server-side on the NUC like the Speedtest app
+// (Andrew Dec 23): not just this session/device. localStorage is only
+// a fallback if the server is unreachable, and any pre-v2.4 local
+// entries are migrated up once (server dedupes by timestamp+result).
+function localHistory(){
+ try{return JSON.parse(localStorage.getItem('speedcheck-history')||'[]');}catch(e){return[];}
 }
-function renderHistory(){
- let h=[];try{h=JSON.parse(localStorage.getItem('speedcheck-history')||'[]');}catch(e){}
- if(!h.length){$('history').innerHTML='';return;}
- $('history').innerHTML='<h2>Recent tests (this device)</h2>'+h.map(r=>
+async function postHistory(r){
+ const res=await fetch('/api/history',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify(r)});
+ if(!res.ok)throw new Error('history save failed');
+ return (await res.json()).history;
+}
+async function saveHistory(r){
+ try{renderHistory(await postHistory(r));return;}
+ catch(e){}
+ try{const h=localHistory();h.unshift(r);
+  localStorage.setItem('speedcheck-history',JSON.stringify(h.slice(0,8)));}catch(e){}
+ renderHistory(localHistory());
+}
+async function loadHistory(){
+ try{
+  const res=await fetch('/api/history',{cache:'no-store'});
+  if(!res.ok)throw new Error('history load failed');
+  let h=(await res.json()).history||[];
+  if(!localStorage.getItem('speedcheck-history-migrated')){
+   const known=new Set(h.map(r=>r.t));
+   for(const r of localHistory().filter(r=>!known.has(r.t))){
+    try{h=await postHistory(r);}catch(e){}
+   }
+   try{localStorage.setItem('speedcheck-history-migrated','1');}catch(e){}
+  }
+  renderHistory(h);
+ }catch(e){renderHistory(localHistory());}
+}
+function renderHistory(h){
+ if(!h||!h.length){$('history').innerHTML='';return;}
+ $('history').innerHTML='<h2>Recent tests</h2>'+h.slice(0,20).map(r=>
   '<div><span>'+new Date(r.t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+
   ' · '+(r.mode==='nuc'?'Home NUC':'Internet')+'</span><span>↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms</span></div>').join('');
 }
-renderHistory();
+loadHistory();
 $('go').onclick=async()=>{
  if(running)return;running=true;$('go').disabled=true;$('go').textContent='…';
  gauge(null);stat('sDown',null,'Mbps');stat('sUp',null,'Mbps');stat('sPing',null,'ms',true);stat('sJit',null,'ms',true);
@@ -328,12 +357,15 @@ $('go').onclick=async()=>{
   setPhase('↓ Download done — resting…','zone-off');gauge(0,true);await sleep(900);
   shown=null; // needle re-aims from rest for the upload leg
   const up=await throughput('up');stat('sUp',up,'Mbps');
-  // Park the needle on the download result - that is the headline
-  // number; v1 left it sitting on the tiny upload value.
-  gauge(down,true); // park exactly on download
+  // Fade to 0 from the end-of-upload needle position (Andrew Dec 23).
+  // The old finish jumped the needle back UP to the download number,
+  // turned it green, then dropped it to 0 - jarring. throughput()
+  // already snapped the needle exactly onto the upload result, and
+  // zone-done now keeps the upload purple, so slowResetToZero eases
+  // straight down from there and only turns red at rest.
   setPhase('Done — ↓ '+fmt(down)+' Mbps, ↑ '+fmt(up)+' Mbps, ping '+fmtMs(ping)+' ms','zone-done');
   saveHistory({t:Date.now(),down,up,ping,jitter});
-  await slowResetToZero(); // needle drifts back to 0, Ookla-style
+  await slowResetToZero(); // needle fades to 0 from the upload result
  }catch(e){
   setPhase('Test failed: '+e.message+'. Check the connection and tap GO again.','zone-fail');
   gauge(null);

@@ -10,7 +10,9 @@ the Decibel Meter). Internet-only for now (Andrew, Dec 17, 2026); the
 server's `/api/ping`, `/api/down`, `/api/up` endpoints remain but no
 longer have a UI toggle.
 
-History is kept in the browser's localStorage on the testing device only.
+History is persistent server-side on the NUC (`history.json`, last 100
+tests, `/api/history`), so every device sees the same recent tests like
+the Speedtest app; pre-v2.4 localStorage entries migrate up once.
 No ads, no tracking, no account.
 
 ## Run
@@ -20,6 +22,15 @@ OpenRC service `speed-check`, exposed tailnet-only via Tailscale Serve
 on port 8474.
 
 Version: see `VERSION`.
+
+## v2.4.0 (Dec 23, 2026)
+- Persistent history + needle fade fix (Andrew): recent tests now live
+  server-side on the NUC (`/api/history`, validated, deduped, capped at
+  100, shown 20) instead of only in one browser's localStorage for the
+  session; existing local entries migrate up once. The finish no longer
+  jumps the needle back up to the download number and turns it green
+  before dropping to 0 -- it fades to 0 straight from the end-of-upload
+  position, staying upload-purple until it rests red at 0.
 
 ## v2.3.0 (Dec 17, 2026)
 - Title level with Awake/X, Internet-only, Wi-Fi icon (Andrew): embedded
