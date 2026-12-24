@@ -22,7 +22,7 @@ MAX_BYTES = 200_000_000
 # device opening Speed Check sees the same recent tests. Tailnet-only
 # service; entries are validated and capped.
 HISTORY_FILE = os.environ.get("SPEEDCHECK_HISTORY", os.path.join(ROOT, "history.json"))
-HISTORY_MAX = 100
+HISTORY_MAX = 5000  # years of tests (Andrew Dec 24), ~200B/entry
 _history_lock = threading.Lock()
 
 
@@ -60,6 +60,21 @@ def _clean_entry(raw):
             return None
     if raw.get("mode") in ("internet", "nuc"):
         entry["mode"] = raw["mode"]
+    # Device identifier + location (Andrew Dec 24): compare results
+    # across devices/places, filter history by year/device in the UI.
+    for key in ("device", "deviceId"):
+        v = raw.get(key)
+        if isinstance(v, str) and v.strip():
+            entry[key] = "".join(c for c in v.strip()[:64] if c.isprintable())
+    try:
+        lat, lon = float(raw["lat"]), float(raw["lon"])
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            entry["lat"], entry["lon"] = round(lat, 5), round(lon, 5)
+            acc = float(raw.get("acc") or 0)
+            if 0 <= acc <= 100000:
+                entry["acc"] = round(acc)
+    except (KeyError, TypeError, ValueError):
+        pass
     return entry
 
 
@@ -155,7 +170,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/api/history":
             length = int(self.headers.get("Content-Length") or 0)
-            if length <= 0 or length > 4096:
+            if length <= 0 or length > 8192:
                 self.send_error(400)
                 return
             try:

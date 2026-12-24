@@ -61,6 +61,10 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 #history{margin-top:18px;color:var(--muted);font-size:13px}
 #history h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em}
 #history div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+#history .filters{display:flex;gap:8px;border:0;padding:0 0 8px}
+#history select{flex:1;min-width:0;padding:8px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px}
+#history .summary{border:0;color:var(--text);font-weight:700}
+#history .meta{color:var(--muted);font-size:11px}
 </style>
 </head>
 <body>
@@ -233,10 +237,15 @@ async function pingTest(){
 // of a flat average dragged down by it. Stops early at a byte cap
 // so a fast link does not burn hundreds of MB proving itself.
 async function throughput(kind){
- const DURATION=kind==='down'?10000:12000,WARMUP=1500,WORKERS=kind==='down'?8:6;
- // Upload cap was 30MB: at Andrew's 122 Mbps library upload that ended
- // the leg in ~2s. 150MB lets a fast upload actually sustain.
- const CAP=kind==='down'?220_000_000:150_000_000;
+ // Balanced legs (Andrew Dec 24: upload felt WAY longer). The old
+ // 10s down / 12s up with 220MB/150MB caps meant a fast download hit
+ // its cap in ~3-5s while a slower upload always ran the full 12s.
+ // Now both legs share one 8s clock, and caps are proportional to
+ // typical asymmetry (240MB down / 120MB up) so a fast link ends
+ // both legs early at roughly the same wall time, and a slow link
+ // runs both legs the same 8s. Neither leg can outlast the other.
+ const DURATION=8000,WARMUP=1500,WORKERS=kind==='down'?8:6;
+ const CAP=kind==='down'?240_000_000:120_000_000;
  let bytes=0,done=false;const samples=[];const t0=performance.now();
  const controllers=[];
  async function downWorker(){
@@ -302,6 +311,40 @@ async function throughput(kind){
  gauge(mbps,true);
  return mbps;
 }
+// Device identifier (Andrew Dec 24): a stable per-browser id plus a
+// human label from the platform, stored with every result so tests
+// from phone vs Mac vs campus can be compared in history. The id
+// lives in localStorage; clearing site data mints a new one.
+function deviceInfo(){
+ let id=null;
+ try{id=localStorage.getItem('speedcheck-device-id');
+  if(!id){id='d-'+Math.random().toString(36).slice(2,8);
+   localStorage.setItem('speedcheck-device-id',id);}}catch(e){id='d-unknown';}
+ const ua=navigator.userAgent||'';
+ const plat=/iPhone/.test(ua)?'iPhone':/iPad/.test(ua)?'iPad':
+  /Android/.test(ua)?'Android':/Macintosh|Mac OS/.test(ua)?'Mac':
+  /Windows/.test(ua)?'Windows':/Linux/.test(ua)?'Linux':'Device';
+ const browser=/CriOS|Chrome/.test(ua)?'Chrome':/FxiOS|Firefox/.test(ua)?'Firefox':
+  /Safari/.test(ua)?'Safari':'Browser';
+ return{device:plat+' '+browser,deviceId:id};
+}
+// Location (Andrew Dec 24): prompt like the other apps (Compass etc.)
+// when GO is tapped, in parallel with the test so a slow/denied fix
+// never blocks or delays the measurement. Coordinates ride along
+// with the saved result; no fix = result saved without them.
+function grabLocation(){
+ return new Promise(resolve=>{
+  if(!navigator.geolocation){resolve(null);return;}
+  let settled=false;
+  const done=v=>{if(!settled){settled=true;resolve(v);}};
+  setTimeout(()=>done(null),6000);
+  try{navigator.geolocation.getCurrentPosition(
+   p=>done({lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5),
+            acc:Math.round(p.coords.accuracy||0)}),
+   ()=>done(null),{timeout:5500,maximumAge:60000});
+  }catch(e){done(null);}
+ });
+}
 // Persistent history, server-side on the NUC like the Speedtest app
 // (Andrew Dec 23): not just this session/device. localStorage is only
 // a fallback if the server is unreachable, and any pre-v2.4 local
@@ -337,16 +380,46 @@ async function loadHistory(){
   renderHistory(h);
  }catch(e){renderHistory(localHistory());}
 }
+let historyAll=[],historyYear='all',historyDevice='all';
 function renderHistory(h){
- if(!h||!h.length){$('history').innerHTML='';return;}
- $('history').innerHTML='<h2>Recent tests</h2>'+h.slice(0,20).map(r=>
-  '<div><span>'+new Date(r.t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+
-  ' · '+(r.mode==='nuc'?'Home NUC':'Internet')+'</span><span>↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms</span></div>').join('');
+ historyAll=h||[];
+ const el=$('history');
+ if(!historyAll.length){el.innerHTML='';return;}
+ const years=[...new Set(historyAll.map(r=>new Date(r.t).getFullYear()))].sort((a,b)=>b-a);
+ const devices=[...new Set(historyAll.map(r=>r.device).filter(Boolean))].sort();
+ if(historyYear!=='all'&&!years.includes(+historyYear))historyYear='all';
+ if(historyDevice!=='all'&&!devices.includes(historyDevice))historyDevice='all';
+ const rows=historyAll.filter(r=>
+  (historyYear==='all'||new Date(r.t).getFullYear()===+historyYear)&&
+  (historyDevice==='all'||r.device===historyDevice));
+ const avg=k=>rows.length?rows.reduce((a,r)=>a+(r[k]||0),0)/rows.length:0;
+ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ el.innerHTML='<h2>Recent tests</h2>'+
+  '<div class="filters"><select id="histYear" aria-label="Filter by year">'+
+  '<option value="all">All years</option>'+
+  years.map(y=>'<option value="'+y+'"'+(String(y)===historyYear?' selected':'')+'>'+y+'</option>').join('')+
+  '</select><select id="histDevice" aria-label="Filter by device">'+
+  '<option value="all">All devices</option>'+
+  devices.map(d=>'<option value="'+esc(d)+'"'+(d===historyDevice?' selected':'')+'>'+esc(d)+'</option>').join('')+
+  '</select></div>'+
+  '<div class="summary"><span>'+rows.length+' test'+(rows.length===1?'':'s')+
+  (historyYear==='all'?'':' in '+historyYear)+'</span><span>avg ↓ '+fmt(avg('down'))+
+  ' ↑ '+fmt(avg('up'))+' Mbps</span></div>'+
+  rows.slice(0,50).map(r=>{
+   const when=new Date(r.t).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+   const where=(r.lat!=null&&r.lon!=null)?' · '+r.lat.toFixed(4)+', '+r.lon.toFixed(4):'';
+   const dev=r.device?' · '+esc(r.device)+(r.deviceId?' ('+esc(r.deviceId)+')':''):'';
+   return '<div><span>'+when+dev+where+'</span><span>↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms</span></div>';
+  }).join('')+
+  (rows.length>50?'<div class="meta"><span>Showing newest 50 of '+rows.length+' — filter by year or device to narrow.</span></div>':'');
+ $('histYear').onchange=e=>{historyYear=e.target.value;renderHistory(historyAll);};
+ $('histDevice').onchange=e=>{historyDevice=e.target.value;renderHistory(historyAll);};
 }
 loadHistory();
 $('go').onclick=async()=>{
  if(running)return;running=true;$('go').disabled=true;$('go').textContent='…';
  gauge(null);stat('sDown',null,'Mbps');stat('sUp',null,'Mbps');stat('sPing',null,'ms',true);stat('sJit',null,'ms',true);
+ const locationPromise=grabLocation(); // prompt now, resolve in parallel
  try{
   setPhase('Pinging…','zone-ping');
   const{ping,jitter}=await pingTest();
@@ -364,7 +437,8 @@ $('go').onclick=async()=>{
   // zone-done now keeps the upload purple, so slowResetToZero eases
   // straight down from there and only turns red at rest.
   setPhase('Done — ↓ '+fmt(down)+' Mbps, ↑ '+fmt(up)+' Mbps, ping '+fmtMs(ping)+' ms','zone-done');
-  saveHistory({t:Date.now(),down,up,ping,jitter});
+  const loc=await locationPromise;
+  saveHistory({t:Date.now(),down,up,ping,jitter,...deviceInfo(),...(loc||{})});
   await slowResetToZero(); // needle fades to 0 from the upload result
  }catch(e){
   setPhase('Test failed: '+e.message+'. Check the connection and tap GO again.','zone-fail');

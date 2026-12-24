@@ -40,14 +40,14 @@ try:
     assert "Speed Check" in page and "speed.cloudflare.com" in page
     # v2.0.0 tachometer + methodology (Andrew Dec 15 vs Ookla)
     for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
-                   "upload.onprogress","WORKERS=kind==='down'?8:6","220_000_000",
+                   "upload.onprogress","WORKERS=kind==='down'?8:6","240_000_000",
                    "fmtMs","max-width:calc(100% - 218px)",
                    "(mbps-shown)*0.16",
                    "now-s[0]<=2000","zone-done'?'#a78bfa",
                    # v2.2.0: no disclaimer, no duplicate Done pill, needle
                    # rests at 0 between legs, green/purple needle, longer upload
                    "zone-hidden","gauge(0,true)","needleBlade","#16a34a","#8b5cf6",
-                   "150_000_000","kind==='down'?10000:12000","slowResetToZero","await slowResetToZero()"]:
+                   "120_000_000","240_000_000","const DURATION=8000","slowResetToZero","await slowResetToZero()"]:
         assert needle in page, needle
     # jitter in time order: successive-diff loop runs before any sorting
     assert page.index("Math.abs(times[i]-times[i-1])") < page.index("const sorted=[...times]")
@@ -67,6 +67,25 @@ try:
         assert needle in page, needle
     assert "gauge(down,true)" not in page
     assert "Recent tests (this device)" not in page
+    # v2.5.0: device/location fields validated + stored, junk dropped
+    entry2 = {"t": 1766600000000, "down": 300, "up": 40, "ping": 12, "jitter": 2,
+              "device": "iPhone Safari", "deviceId": "d-abc123",
+              "lat": 42.123456, "lon": -85.654321, "acc": 12}
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/history",
+        data=json.dumps(entry2).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    hist = json.loads(urllib.request.urlopen(req).read())
+    top = hist["history"][0]
+    assert top["device"] == "iPhone Safari" and top["deviceId"] == "d-abc123", top
+    assert top["lat"] == 42.12346 and top["lon"] == -85.65432 and top["acc"] == 12, top
+    bad = dict(entry2, t=1766700000000, lat=999, device="x" * 200)
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/history",
+        data=json.dumps(bad).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    hist = json.loads(urllib.request.urlopen(req).read())
+    assert "lat" not in hist["history"][0] and len(hist["history"][0]["device"]) == 64, hist
+    for needle in ["deviceInfo()", "speedcheck-device-id", "grabLocation()",
+                   "getCurrentPosition", "histYear", "histDevice", "All years",
+                   "All devices", "Balanced legs"]:
+        assert needle in page, needle
     print("speed-check tests pass")
 finally:
     proc.terminate()

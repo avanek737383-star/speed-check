@@ -10,9 +10,12 @@ the Decibel Meter). Internet-only for now (Andrew, Dec 17, 2026); the
 server's `/api/ping`, `/api/down`, `/api/up` endpoints remain but no
 longer have a UI toggle.
 
-History is persistent server-side on the NUC (`history.json`, last 100
+History is persistent server-side on the NUC (`history.json`, last 5000
 tests, `/api/history`), so every device sees the same recent tests like
-the Speedtest app; pre-v2.4 localStorage entries migrate up once.
+the Speedtest app; pre-v2.4 localStorage entries migrate up once. Each
+result carries a device identifier (stable per-browser id + platform
+label) and, when location permission is granted on GO, coordinates;
+history can be filtered by year and device with an average summary.
 No ads, no tracking, no account.
 
 ## Run
@@ -22,6 +25,16 @@ OpenRC service `speed-check`, exposed tailnet-only via Tailscale Serve
 on port 8474.
 
 Version: see `VERSION`.
+
+## v2.5.0 (Dec 24, 2026)
+- Balanced legs + device/location history (Andrew): download and upload
+  now share one 8s clock with proportional caps (240MB down / 120MB up)
+  instead of 10s/220MB vs 12s/150MB, which made upload feel way longer
+  on asymmetric links. History cap raised 100 -> 5000 for years of
+  results; each entry stores a device identifier (stable id + label
+  like "iPhone Safari") and coordinates when the location prompt on GO
+  is granted (non-blocking, denial saves without them). History UI
+  filters by year and device with count/average summary, newest 50 shown.
 
 ## v2.4.0 (Dec 23, 2026)
 - Persistent history + needle fade fix (Andrew): recent tests now live
