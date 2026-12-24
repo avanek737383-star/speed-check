@@ -26,6 +26,12 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.5.1 (Dec 24, 2026)
+
+- Favicon: red gauge-and-lightning icon matching the MyApps Speed Check
+  launcher (favicon.ico + 32/64 PNG + 180 apple-touch-icon), so browser
+  tabs and home-screen bookmarks carry the same mark.
+
 ## v2.5.0 (Dec 24, 2026)
 - Balanced legs + device/location history (Andrew): download and upload
   now share one 8s clock with proportional caps (240MB down / 120MB up)

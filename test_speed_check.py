@@ -86,6 +86,10 @@ try:
                    "getCurrentPosition", "histYear", "histDevice", "All years",
                    "All devices", "Balanced legs"]:
         assert needle in page, needle
+    # v2.5.1: favicon links + files served
+    for needle in ["favicon.ico","favicon-32.png","apple-touch-icon.png"]:
+        assert needle in page, needle
+        assert urllib.request.urlopen(f"http://127.0.0.1:{PORT}/{needle}").status == 200
     print("speed-check tests pass")
 finally:
     proc.terminate()
