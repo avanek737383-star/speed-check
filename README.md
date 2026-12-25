@@ -26,6 +26,17 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.5.2 (Dec 25, 2026)
+
+- Dial spacing fixed (Andrew): the old labels (0, 1, 5, 10, 25, 50,
+  100, 250, 500, 1000) on a plain log scale sat at wildly uneven gaps
+  (about 24-43 degrees). Majors are now the classic 1-2-5 sequence
+  (0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000), every one exactly
+  27 degrees from its neighbours, with one minor tick midway between
+  each pair. The needle interpolates logarithmically between majors
+  (linear 0-1), so readings still land true against the labels.
+  Orange zone now starts at 200, red at 500.
+
 ## v2.5.1 (Dec 24, 2026)
 
 - Favicon: red gauge-and-lightning icon matching the MyApps Speed Check

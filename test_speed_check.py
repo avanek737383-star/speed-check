@@ -90,6 +90,10 @@ try:
     for needle in ["favicon.ico","favicon-32.png","apple-touch-icon.png"]:
         assert needle in page, needle
         assert urllib.request.urlopen(f"http://127.0.0.1:{PORT}/{needle}").status == 200
+    # v2.5.2: evenly spaced 1-2-5 dial majors, log interpolation between
+    assert "const MAJORS=[0,1,2,5,10,20,50,100,200,500,1000];" in page
+    assert "[0,1,5,10,25,50,100,250,500,1000]" not in page
+    assert "Math.log(v/lo)/Math.log(hi/lo)" in page
     print("speed-check tests pass")
 finally:
     proc.terminate()
