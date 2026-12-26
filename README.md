@@ -26,6 +26,22 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.6.0 (Dec 26, 2026)
+
+- Equal legs, really (Andrew): download ended in ~3s while upload ran
+  ~7s because the 240MB download cap stopped a fast link early. Both
+  legs now run the full 8 seconds; caps are runaway-safety only. A
+  gigabit leg moves roughly a gigabyte, so every result shows data used.
+- Video test tab (like the Speedtest app): 8s sustained download, 30%
+  headroom, highest streamable quality (360p-4K ladder).
+- Edge Ping tab: browse 13 edge points (home NUC, Cloudflare, AWS
+  regions worldwide), tap to ping, see ms, distance, and equivalent
+  mph there-and-back.
+- Data accounting: bytes per test stored, summed above history and in
+  the early stats strip (total tests, total data, avg/best download),
+  refreshed on every load. `/api/stats` serves the same aggregates for
+  the portfolio project entry. History rows are cards now.
+
 ## v2.5.2 (Dec 25, 2026)
 
 - Dial spacing fixed (Andrew): the old labels (0, 1, 5, 10, 25, 50,

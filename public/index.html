@@ -58,6 +58,7 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 #go:disabled{opacity:.45}
 #go:active{transform:scale(.98)}
 .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stats .stat:last-child{grid-column:1/-1}
 .stat{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:10px 14px}
 .stat .k{color:var(--muted);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
 .stat .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
@@ -69,11 +70,48 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 #history select{flex:1;min-width:0;padding:8px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px}
 #history .summary{border:0;color:var(--text);font-weight:700}
 #history .meta{color:var(--muted);font-size:11px}
+/* v2.6.0: mode tabs (Speed / Video / Edge Ping), early stats strip,
+   video ladder, edge list, card-style history rows. */
+.tabs{display:flex;gap:6px;margin-top:10px;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:4px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--muted);font-size:15px;font-weight:800;padding:9px 4px;border-radius:999px;cursor:pointer}
+.tabs button.on{background:var(--accent);color:#fff}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.strip .cell{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:8px 6px;text-align:center}
+.strip .k{color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.strip .v{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.strip .v small{font-size:10px;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-top:12px}
+.panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 8px}
+.ladder div,.edge-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+.ladder div:last-child,.edge-row:last-child{border-bottom:0}
+.edge-row{cursor:pointer;align-items:center}
+.edge-row .name{font-weight:700}
+.edge-row .sub{color:var(--muted);font-size:12px}
+.edge-row .res{text-align:right;font-weight:800;white-space:nowrap}
+.edge-row .res small{display:block;color:var(--muted);font-weight:600;font-size:11px}
+.ok{color:#22c55e}.no{color:var(--muted)}
+#history .row{display:block;border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin-bottom:8px;background:var(--card)}
+#history .row .when{color:var(--text);font-weight:700;font-size:14px}
+#history .row .res{color:var(--text);font-size:15px;font-weight:800;margin-top:2px}
+#history .row .meta{margin-top:2px}
+.badge{display:inline-block;padding:1px 8px;border-radius:999px;background:rgba(56,189,248,.2);color:var(--accent);font-size:11px;font-weight:800;vertical-align:2px}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header><span style="font-size:22px">🛜</span><h1>Speed Check</h1></header>
+<div class="tabs" role="tablist">
+ <button id="tabSpeed" class="on">Speed</button>
+ <button id="tabVideo">Video</button>
+ <button id="tabEdge">Edge Ping</button>
+</div>
+<div class="strip" id="strip">
+ <div class="cell"><div class="k">Total tests</div><div class="v" id="stTotal">—</div></div>
+ <div class="cell"><div class="k">Data used</div><div class="v" id="stData">—</div></div>
+ <div class="cell"><div class="k">Avg ↓</div><div class="v" id="stAvg">—</div></div>
+ <div class="cell"><div class="k">Best ↓</div><div class="v" id="stBest">—</div></div>
+</div>
+<div id="dialWrap">
 <div class="dial-card">
   <div class="zone-pill zone-off" id="phase">Ready — tap GO</div>
   <svg class="dial" viewBox="0 0 300 300" role="img" aria-label="Speed tachometer">
@@ -101,12 +139,25 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
     </g>
   </svg>
 </div>
+</div>
 <button id="go">GO</button>
+<div class="panel" id="videoPanel" style="display:none">
+ <h2>Video streaming test</h2>
+ <div id="videoResult" style="font-size:15px">Measures sustained download for 8 seconds, keeps 30% headroom, and reports the highest video quality this connection should stream without buffering.</div>
+ <div class="ladder" id="ladder" style="margin-top:8px"></div>
+</div>
+<div class="panel" id="edgePanel" style="display:none">
+ <h2>Edge points — tap one to ping it</h2>
+ <div id="edgeNote" style="color:var(--muted);font-size:13px;margin-bottom:6px">Distance is from your location (or Grand Rapids if no fix). Equivalent mph = round-trip miles ÷ ping time — how fast your signal effectively travelled there and back.</div>
+ <button id="pingAll" style="width:100%;padding:11px;border-radius:999px;border:2px solid var(--accent);background:transparent;color:var(--text);font-size:16px;font-weight:800;cursor:pointer;margin-bottom:6px">Ping all edge points</button>
+ <div id="edgeList"></div>
+</div>
 <div class="stats">
   <div class="stat"><div class="k">↓ Download</div><div class="v" id="sDown">— <small>Mbps</small></div></div>
   <div class="stat"><div class="k">↑ Upload</div><div class="v" id="sUp">— <small>Mbps</small></div></div>
   <div class="stat"><div class="k">Ping</div><div class="v" id="sPing">— <small>ms</small></div></div>
   <div class="stat"><div class="k">Jitter</div><div class="v" id="sJit">— <small>ms</small></div></div>
+  <div class="stat"><div class="k">Data this test</div><div class="v" id="sData">—</div></div>
 </div>
 <div id="history"></div>
 </div>
@@ -121,6 +172,8 @@ const CF='https://speed.cloudflare.com';
 // Under 10: two decimals (2.88). Ping/jitter: whole ms.
 const fmt=v=>v==null?'—':(v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v.toFixed(2));
 const fmtMs=v=>v==null?'—':String(Math.round(v));
+const fmtBytes=b=>{if(b==null)return '—';if(b<1024)return b+' B';
+ const u=['KB','MB','GB','TB'];let v=b;for(const x of u){v/=1024;if(v<1024)return (v>=100?Math.round(v):v.toFixed(1))+' '+x;}return v.toFixed(1)+' TB';};
 function stat(id,v,unit,ms){$(id).innerHTML=(ms?fmtMs(v):fmt(v))+' <small>'+unit+'</small>';}
 function setPhase(text,zone){const el=$('phase');el.textContent=text;
  // Done hides the pill: the stat cards below already carry the numbers,
@@ -251,15 +304,16 @@ async function pingTest(){
 // of a flat average dragged down by it. Stops early at a byte cap
 // so a fast link does not burn hundreds of MB proving itself.
 async function throughput(kind){
- // Balanced legs (Andrew Dec 24: upload felt WAY longer). The old
- // 10s down / 12s up with 220MB/150MB caps meant a fast download hit
- // its cap in ~3-5s while a slower upload always ran the full 12s.
- // Now both legs share one 8s clock, and caps are proportional to
- // typical asymmetry (240MB down / 120MB up) so a fast link ends
- // both legs early at roughly the same wall time, and a slow link
- // runs both legs the same 8s. Neither leg can outlast the other.
+ // Equal legs (Andrew Dec 26: download ended in ~3s, upload ran ~7s,
+ // both should be 8). The Dec 24 byte caps (240MB down / 120MB up)
+ // were the cause: a fast download hit its cap and stopped early
+ // while the slower upload ran the whole clock. Now both legs run
+ // the full 8 seconds, always — the caps below are only runaway
+ // safety limits a real link cannot reach in 8s. Trade-off, stated
+ // plainly: a gigabit link moves roughly a gigabyte in its 8s leg,
+ // which is why every result now shows the data it used.
  const DURATION=8000,WARMUP=1500,WORKERS=kind==='down'?8:6;
- const CAP=kind==='down'?240_000_000:120_000_000;
+ const CAP=kind==='down'?2_000_000_000:1_000_000_000;
  let bytes=0,done=false;const samples=[];const t0=performance.now();
  const controllers=[];
  async function downWorker(){
@@ -297,8 +351,8 @@ async function throughput(kind){
   const recent=samples.filter(s=>now-s[0]<=2000); // 2s window: steadier needle feed
   if(recent.length>1){const dt=(now-recent[0][0])/1000;
    gauge((bytes-recent[0][1])*8/dt/1e6);}
-  const pct=Math.min(100,Math.round(Math.max((now-t0)/DURATION,bytes/CAP)*100));
-  setPhase((kind==='down'?'↓ Downloading… ':'↑ Uploading… ')+pct+'%',
+  const pct=Math.min(100,Math.round((now-t0)/DURATION*100));
+  setPhase((kind==='down'?'↓ Downloading… ':'↑ Uploading… ')+pct+'% · '+fmtBytes(bytes),
            kind==='down'?'zone-down':'zone-up');
  },200);
  while(performance.now()-t0<DURATION&&bytes<CAP)await sleep(100);
@@ -323,7 +377,7 @@ async function throughput(kind){
   mbps=secs>0?bytes*8/secs/1e6:0;
  }
  gauge(mbps,true);
- return mbps;
+ return{mbps,bytes,secs:(performance.now()-t0)/1000};
 }
 // Device identifier (Andrew Dec 24): a stable per-browser id plus a
 // human label from the platform, stored with every result so tests
@@ -395,8 +449,19 @@ async function loadHistory(){
  }catch(e){renderHistory(localHistory());}
 }
 let historyAll=[],historyYear='all',historyDevice='all';
+function renderStrip(){
+ const speed=historyAll.filter(r=>r.kind!=='video');
+ const totalData=historyAll.reduce((a,r)=>a+(r.dataBytes||0),0);
+ const avg=speed.length?speed.reduce((a,r)=>a+r.down,0)/speed.length:null;
+ const best=speed.length?Math.max(...speed.map(r=>r.down)):null;
+ $('stTotal').textContent=historyAll.length;
+ $('stData').innerHTML=fmtBytes(totalData).replace(/ ([A-Z]+)$/,' <small>$1</small>');
+ $('stAvg').innerHTML=fmt(avg)+' <small>Mbps</small>';
+ $('stBest').innerHTML=fmt(best)+' <small>Mbps</small>';
+}
 function renderHistory(h){
  historyAll=h||[];
+ renderStrip();
  const el=$('history');
  if(!historyAll.length){el.innerHTML='';return;}
  const years=[...new Set(historyAll.map(r=>new Date(r.t).getFullYear()))].sort((a,b)=>b-a);
@@ -406,7 +471,9 @@ function renderHistory(h){
  const rows=historyAll.filter(r=>
   (historyYear==='all'||new Date(r.t).getFullYear()===+historyYear)&&
   (historyDevice==='all'||r.device===historyDevice));
- const avg=k=>rows.length?rows.reduce((a,r)=>a+(r[k]||0),0)/rows.length:0;
+ const speedRows=rows.filter(r=>r.kind!=='video');
+ const avg=k=>speedRows.length?speedRows.reduce((a,r)=>a+(r[k]||0),0)/speedRows.length:0;
+ const dataSum=rows.reduce((a,r)=>a+(r.dataBytes||0),0);
  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  el.innerHTML='<h2>Recent tests</h2>'+
   '<div class="filters"><select id="histYear" aria-label="Filter by year">'+
@@ -417,48 +484,146 @@ function renderHistory(h){
   devices.map(d=>'<option value="'+esc(d)+'"'+(d===historyDevice?' selected':'')+'>'+esc(d)+'</option>').join('')+
   '</select></div>'+
   '<div class="summary"><span>'+rows.length+' test'+(rows.length===1?'':'s')+
-  (historyYear==='all'?'':' in '+historyYear)+'</span><span>avg ↓ '+fmt(avg('down'))+
+  (historyYear==='all'?'':' in '+historyYear)+' · '+fmtBytes(dataSum)+' data</span><span>avg ↓ '+fmt(avg('down'))+
   ' ↑ '+fmt(avg('up'))+' Mbps</span></div>'+
   rows.slice(0,50).map(r=>{
    const when=new Date(r.t).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
    const where=(r.lat!=null&&r.lon!=null)?' · '+r.lat.toFixed(4)+', '+r.lon.toFixed(4):'';
    const dev=r.device?' · '+esc(r.device)+(r.deviceId?' ('+esc(r.deviceId)+')':''):'';
-   return '<div><span>'+when+dev+where+'</span><span>↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms</span></div>';
+   const badge=r.kind==='video'?' <span class="badge">VIDEO '+(r.quality?esc(r.quality):'')+'</span>':'';
+   const data=r.dataBytes!=null?' · '+fmtBytes(r.dataBytes)+' data'+
+     (r.downBytes!=null?' (↓ '+fmtBytes(r.downBytes)+(r.upBytes?' ↑ '+fmtBytes(r.upBytes):'')+')':''):'';
+   return '<div class="row"><div class="when">'+when+badge+'</div>'+
+    '<div class="res">↓ '+fmt(r.down)+(r.kind==='video'?'':' ↑ '+fmt(r.up))+' Mbps · '+fmtMs(r.ping)+' ms ping · '+fmtMs(r.jitter)+' ms jitter</div>'+
+    '<div class="meta">'+(dev+where).replace(/^ · /,'')+data+'</div></div>';
   }).join('')+
   (rows.length>50?'<div class="meta"><span>Showing newest 50 of '+rows.length+' — filter by year or device to narrow.</span></div>':'');
  $('histYear').onchange=e=>{historyYear=e.target.value;renderHistory(historyAll);};
  $('histDevice').onchange=e=>{historyDevice=e.target.value;renderHistory(historyAll);};
 }
 loadHistory();
+// --- modes (Andrew Dec 26): Speed | Video | Edge Ping ---
+let mode='speed';
+function setTab(m){
+ mode=m;
+ for(const [id,name] of [['tabSpeed','speed'],['tabVideo','video'],['tabEdge','edge']])
+  $(id).classList.toggle('on',name===m);
+ $('dialWrap').style.display=m==='edge'?'none':'';
+ $('go').style.display=m==='edge'?'none':'';
+ document.querySelector('.stats').style.display=m==='edge'?'none':'';
+ $('videoPanel').style.display=m==='video'?'':'none';
+ $('edgePanel').style.display=m==='edge'?'':'none';
+ $('go').textContent=m==='video'?'GO — VIDEO TEST':'GO';
+ if(m==='edge')renderEdgeList();
+}
+$('tabSpeed').onclick=()=>setTab('speed');
+$('tabVideo').onclick=()=>setTab('video');
+$('tabEdge').onclick=()=>setTab('edge');
+// Video ladder: bitrate a stream needs (Mbps, typical adaptive
+// streaming ladders). Sustainable = measured x 0.7 headroom.
+const LADDER=[['4K (2160p)',25],['1440p',16],['1080p',8],['720p',5],['480p',2.5],['360p',1]];
+function renderLadder(sustainable){
+ $('ladder').innerHTML=LADDER.map(([q,need])=>{
+  const ok=sustainable!=null&&sustainable>=need;
+  return '<div><span class="'+(ok?'ok':'no')+'">'+(ok?'✓':'✗')+' '+q+'</span><span class="no">needs ~'+need+' Mbps</span></div>';
+ }).join('');
+}
+renderLadder(null);
+// --- edge points (Andrew Dec 26): browse, tap to ping, get ping +
+// equivalent mph there-and-back. AWS regional endpoints are real
+// places; Cloudflare/Google are anycast (nearest edge, labelled).
+const EDGES=[
+ {name:'Home NUC',city:'Hudsonville, MI',lat:42.87,lon:-85.86,url:'/api/ping'},
+ {name:'Cloudflare Edge',city:'nearest (anycast)',lat:41.88,lon:-87.63,url:CF+'/__down?bytes=0'},
+ {name:'AWS Ohio',city:'Columbus, OH',lat:39.96,lon:-83.0,url:'https://s3.us-east-2.amazonaws.com/'},
+ {name:'AWS Virginia',city:'Ashburn, VA',lat:39.04,lon:-77.49,url:'https://s3.us-east-1.amazonaws.com/'},
+ {name:'AWS Canada',city:'Montreal',lat:45.5,lon:-73.57,url:'https://s3.ca-central-1.amazonaws.com/'},
+ {name:'AWS Oregon',city:'Boardman, OR',lat:45.84,lon:-119.7,url:'https://s3.us-west-2.amazonaws.com/'},
+ {name:'AWS California',city:'San Jose, CA',lat:37.34,lon:-121.89,url:'https://s3.us-west-1.amazonaws.com/'},
+ {name:'AWS Ireland',city:'Dublin',lat:53.35,lon:-6.26,url:'https://s3.eu-west-1.amazonaws.com/'},
+ {name:'AWS Frankfurt',city:'Frankfurt, DE',lat:50.11,lon:8.68,url:'https://s3.eu-central-1.amazonaws.com/'},
+ {name:'AWS São Paulo',city:'São Paulo, BR',lat:-23.55,lon:-46.63,url:'https://s3.sa-east-1.amazonaws.com/'},
+ {name:'AWS Mumbai',city:'Mumbai, IN',lat:19.08,lon:72.88,url:'https://s3.ap-south-1.amazonaws.com/'},
+ {name:'AWS Tokyo',city:'Tokyo, JP',lat:35.68,lon:139.69,url:'https://s3.ap-northeast-1.amazonaws.com/'},
+ {name:'AWS Sydney',city:'Sydney, AU',lat:-33.87,lon:151.21,url:'https://s3.ap-southeast-2.amazonaws.com/'},
+];
+let edgeOrigin={lat:42.96,lon:-85.67,label:'Grand Rapids (approx)'};
+const distMi=(a,b)=>{const R=3959,p=Math.PI/180;
+ const h=Math.sin((b.lat-a.lat)*p/2)**2+Math.cos(a.lat*p)*Math.cos(b.lat*p)*Math.sin((b.lon-a.lon)*p/2)**2;
+ return 2*R*Math.asin(Math.sqrt(h));};
+function renderEdgeList(){
+ $('edgeList').innerHTML=EDGES.map((e,i)=>{
+  const d=Math.round(distMi(edgeOrigin,e));
+  const res=e.ms!=null?fmtMs(e.ms)+' ms<small>'+Math.round(2*d/(e.ms/3600000)).toLocaleString()+' mph there &amp; back</small>'
+   :'<small>tap to ping</small>';
+  return '<div class="edge-row" data-edge="'+i+'"><span><span class="name">'+e.name+'</span><br><span class="sub">'+e.city+' · '+d.toLocaleString()+' mi away</span></span><span class="res">'+res+'</span></div>';
+ }).join('');
+ document.querySelectorAll('[data-edge]').forEach(el=>el.onclick=()=>pingEdge(+el.dataset.edge));
+}
+async function pingEdge(i){
+ const e=EDGES[i];e.ms=null;renderEdgeList();
+ const once=async()=>{const t0=performance.now();
+  await fetch(e.url+(e.url.includes('?')?'&':'?')+'r='+Math.random(),{cache:'no-store',mode:e.url.startsWith('/')?'same-origin':'no-cors'});
+  return performance.now()-t0;};
+ try{await once();}catch(err){} // warm-up: TLS + radio, discarded
+ const times=[];
+ for(let k=0;k<3;k++){try{times.push(await once());}catch(err){} await sleep(30);}
+ times.sort((a,b)=>a-b);
+ e.ms=times.length?times[Math.floor(times.length/2)]:null;
+ renderEdgeList();
+ return e.ms;
+}
+$('pingAll').onclick=async()=>{
+ $('pingAll').disabled=true;$('pingAll').textContent='Pinging…';
+ const loc=await grabLocation();
+ if(loc){edgeOrigin={lat:loc.lat,lon:loc.lon,label:'your location'};
+  $('edgeNote').textContent='Distance is from your location. Equivalent mph = round-trip miles ÷ ping time — how fast your signal effectively travelled there and back. Light in fiber does about 447 million mph, so even Tokyo is a small slice of that.';}
+ renderEdgeList();
+ for(let i=0;i<EDGES.length;i++)await pingEdge(i);
+ const done=EDGES.filter(e=>e.ms!=null).sort((a,b)=>a.ms-b.ms);
+ $('pingAll').disabled=false;
+ $('pingAll').textContent=done.length?'Fastest: '+done[0].name+' ('+fmtMs(done[0].ms)+' ms) — ping all again':'Ping all edge points';
+};
 $('go').onclick=async()=>{
  if(running)return;running=true;$('go').disabled=true;$('go').textContent='…';
  gauge(null);stat('sDown',null,'Mbps');stat('sUp',null,'Mbps');stat('sPing',null,'ms',true);stat('sJit',null,'ms',true);
+ $('sData').textContent='—';
  const locationPromise=grabLocation(); // prompt now, resolve in parallel
  try{
   setPhase('Pinging…','zone-ping');
   const{ping,jitter}=await pingTest();
   stat('sPing',ping,'ms',true);stat('sJit',jitter,'ms',true);
-  const down=await throughput('down');stat('sDown',down,'Mbps');
-  // Ookla-style breather: needle falls back to 0 between legs so the
-  // download-to-upload switch is unmistakable (Andrew Dec 17).
-  setPhase('↓ Download done — resting…','zone-off');gauge(0,true);await sleep(900);
-  shown=null; // needle re-aims from rest for the upload leg
-  const up=await throughput('up');stat('sUp',up,'Mbps');
-  // Fade to 0 from the end-of-upload needle position (Andrew Dec 23).
-  // The old finish jumped the needle back UP to the download number,
-  // turned it green, then dropped it to 0 - jarring. throughput()
-  // already snapped the needle exactly onto the upload result, and
-  // zone-done now keeps the upload purple, so slowResetToZero eases
-  // straight down from there and only turns red at rest.
-  setPhase('Done — ↓ '+fmt(down)+' Mbps, ↑ '+fmt(up)+' Mbps, ping '+fmtMs(ping)+' ms','zone-done');
-  const loc=await locationPromise;
-  saveHistory({t:Date.now(),down,up,ping,jitter,...deviceInfo(),...(loc||{})});
-  await slowResetToZero(); // needle fades to 0 from the upload result
+  if(mode==='video'){
+   const down=await throughput('down');stat('sDown',down.mbps,'Mbps');
+   const sustainable=down.mbps*0.7;
+   const best=LADDER.find(([,need])=>sustainable>=need);
+   const quality=best?best[0]:'below 360p';
+   renderLadder(sustainable);
+   $('videoResult').innerHTML='This connection should stream <strong>'+quality+'</strong> without buffering — sustained '+fmt(down.mbps)+' Mbps measured, '+fmt(sustainable)+' Mbps usable after 30% headroom. Data used: '+fmtBytes(down.bytes)+'.';
+   $('sData').textContent=fmtBytes(down.bytes);
+   setPhase('Done — video '+quality,'zone-done');
+   const loc=await locationPromise;
+   saveHistory({t:Date.now(),kind:'video',quality,down:down.mbps,up:0,ping,jitter,
+    downBytes:down.bytes,upBytes:0,dataBytes:down.bytes,...deviceInfo(),...(loc||{})});
+   await slowResetToZero();
+  }else{
+   const down=await throughput('down');stat('sDown',down.mbps,'Mbps');
+   setPhase('↓ Download done — resting…','zone-off');gauge(0,true);await sleep(900);
+   shown=null; // needle re-aims from rest for the upload leg
+   const up=await throughput('up');stat('sUp',up.mbps,'Mbps');
+   const dataBytes=down.bytes+up.bytes;
+   $('sData').innerHTML=fmtBytes(dataBytes)+' <small>↓ '+fmtBytes(down.bytes)+' ↑ '+fmtBytes(up.bytes)+'</small>';
+   setPhase('Done — ↓ '+fmt(down.mbps)+' Mbps, ↑ '+fmt(up.mbps)+' Mbps, ping '+fmtMs(ping)+' ms','zone-done');
+   const loc=await locationPromise;
+   saveHistory({t:Date.now(),kind:'speed',down:down.mbps,up:up.mbps,ping,jitter,
+    downBytes:down.bytes,upBytes:up.bytes,dataBytes,...deviceInfo(),...(loc||{})});
+   await slowResetToZero(); // Fade to 0 from the end-of-upload needle position
+  }
  }catch(e){
   setPhase('Test failed: '+e.message+'. Check the connection and tap GO again.','zone-fail');
   gauge(null);
  }
- running=false;$('go').disabled=false;$('go').textContent='GO';
+ running=false;$('go').disabled=false;$('go').textContent=mode==='video'?'GO — VIDEO TEST':'GO';
 };
 </script>
 </body>

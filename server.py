@@ -60,6 +60,20 @@ def _clean_entry(raw):
             return None
     if raw.get("mode") in ("internet", "nuc"):
         entry["mode"] = raw["mode"]
+    # v2.6.0: test kind + actual bytes moved (Andrew Dec 26: show how
+    # much data each test used, summed above the history).
+    if raw.get("kind") in ("speed", "video"):
+        entry["kind"] = raw["kind"]
+    for key in ("downBytes", "upBytes", "dataBytes"):
+        try:
+            v = int(raw[key])
+            if 0 <= v <= 10_000_000_000:
+                entry[key] = v
+        except (KeyError, TypeError, ValueError):
+            pass
+    q = raw.get("quality")
+    if isinstance(q, str) and q.strip():
+        entry["quality"] = "".join(c for c in q.strip()[:32] if c.isprintable())
     # Device identifier + location (Andrew Dec 24): compare results
     # across devices/places, filter history by year/device in the UI.
     for key in ("device", "deviceId"):
@@ -143,6 +157,36 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with _history_lock:
                 entries = _load_history()
             body = json.dumps({"history": entries}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self._no_store()
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if parsed.path == "/api/stats":
+            # v2.6.0: aggregate stats for the app header strip and the
+            # portfolio project entry (Andrew Dec 26: total tests ran,
+            # total data, pushed to the website entry too). CORS is
+            # already * via _no_store, so the public portfolio page can
+            # read this when the visitor is on the tailnet.
+            with _history_lock:
+                entries = _load_history()
+            speed = [e for e in entries if e.get("kind") != "video"]
+            def avg(rows, k):
+                vals = [e[k] for e in rows if isinstance(e.get(k), (int, float))]
+                return round(sum(vals) / len(vals), 1) if vals else None
+            stats = {
+                "totalTests": len(entries),
+                "speedTests": len(speed),
+                "videoTests": len(entries) - len(speed),
+                "totalDataBytes": sum(e.get("dataBytes", 0) for e in entries),
+                "avgDown": avg(speed, "down"), "avgUp": avg(speed, "up"),
+                "avgPing": avg(speed, "ping"),
+                "bestDown": max([e["down"] for e in speed], default=None),
+                "lastTest": entries[0].get("t") if entries else None,
+            }
+            body = json.dumps(stats).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))

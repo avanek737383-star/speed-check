@@ -40,14 +40,14 @@ try:
     assert "Speed Check" in page and "speed.cloudflare.com" in page
     # v2.0.0 tachometer + methodology (Andrew Dec 15 vs Ookla)
     for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
-                   "upload.onprogress","WORKERS=kind==='down'?8:6","240_000_000",
+                   "upload.onprogress","WORKERS=kind==='down'?8:6",
                    "fmtMs","max-width:calc(100% - 218px)",
                    "(mbps-shown)*0.16",
                    "now-s[0]<=2000","zone-done'?'#a78bfa",
                    # v2.2.0: no disclaimer, no duplicate Done pill, needle
                    # rests at 0 between legs, green/purple needle, longer upload
                    "zone-hidden","gauge(0,true)","needleBlade","#16a34a","#8b5cf6",
-                   "120_000_000","240_000_000","const DURATION=8000","slowResetToZero","await slowResetToZero()"]:
+                   "const DURATION=8000","slowResetToZero","await slowResetToZero()"]:
         assert needle in page, needle
     # jitter in time order: successive-diff loop runs before any sorting
     assert page.index("Math.abs(times[i]-times[i-1])") < page.index("const sorted=[...times]")
@@ -84,7 +84,7 @@ try:
     assert "lat" not in hist["history"][0] and len(hist["history"][0]["device"]) == 64, hist
     for needle in ["deviceInfo()", "speedcheck-device-id", "grabLocation()",
                    "getCurrentPosition", "histYear", "histDevice", "All years",
-                   "All devices", "Balanced legs"]:
+                   "All devices", "Equal legs"]:
         assert needle in page, needle
     # v2.5.1: favicon links + files served
     for needle in ["favicon.ico","favicon-32.png","apple-touch-icon.png"]:
@@ -94,6 +94,24 @@ try:
     assert "const MAJORS=[0,1,2,5,10,20,50,100,200,500,1000];" in page
     assert "[0,1,5,10,25,50,100,250,500,1000]" not in page
     assert "Math.log(v/lo)/Math.log(hi/lo)" in page
+    # v2.6.0: equal 8s legs (no early byte cap), video + edge tabs,
+    # data accounting, stats endpoint + early strip
+    assert "240_000_000" not in page and "120_000_000" not in page
+    for needle in ["tabVideo","tabEdge","Edge Ping","renderLadder","EDGES=",
+                   "mph there","fmtBytes","dataBytes","stTotal","/api/stats" if False else "renderStrip",
+                   "kind:'video'","kind:'speed'","pingAll","distMi"]:
+        assert needle in page, needle
+    entry3 = {"t": 1766800000000, "down": 900, "up": 90, "ping": 20, "jitter": 3,
+              "kind": "speed", "downBytes": 900_000_000, "upBytes": 90_000_000,
+              "dataBytes": 990_000_000}
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/history",
+        data=json.dumps(entry3).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    hist = json.loads(urllib.request.urlopen(req).read())
+    assert hist["history"][0]["dataBytes"] == 990_000_000, hist
+    stats = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/stats").read())
+    assert stats["totalTests"] == len(hist["history"]), stats
+    assert stats["totalDataBytes"] == 990_000_000, stats
+    assert stats["bestDown"] == 900, stats
     print("speed-check tests pass")
 finally:
     proc.terminate()
