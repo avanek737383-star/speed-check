@@ -20,14 +20,23 @@ html{background:var(--bg)}
    stats/history below the fold were unreachable. Let the document
    scroll like every other service. */
 body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif}
-.wrap{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(28px + env(safe-area-inset-bottom))}
-/* Title sits on the same floating level as the launcher Awake/X row
-   (52px tall, safe-area + 10px), width-capped clear of it. Embedded
-   mode must NOT push the page down or the title drops below that row
-   (Andrew Dec 17); the dial card starts below the header. */
-header{height:52px;display:flex;align-items:center;gap:8px;max-width:calc(100% - 218px)}
-header h1{font-size:20px;margin:0;white-space:nowrap}
-@media (min-width:701px){header{max-width:none}}
+/* App-ified top-hat (Andrew Dec 27): no in-app "Speed Check" header on
+   desktop or phone -- the Aero window already names the app. The tabs
+   row is the top row, aligned with the Aero Awake sun floating at the
+   top-right: safe-area + 28px top padding, and 52px of room left on
+   the right of the row so nothing slides under the sun. */
+.wrap{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 28px) 16px calc(28px + env(safe-area-inset-bottom))}
+.toprow{display:flex;gap:8px;align-items:stretch;padding-right:52px}
+#locBtn{border:1px solid var(--border);background:var(--card);color:var(--text);
+ font-size:13px;font-weight:800;padding:0 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+#locBtn.on{color:#22c55e;border-color:rgba(34,197,94,.6)}
+#locBtn.off{color:var(--muted)}
+#locNote{color:var(--muted);font-size:12px;margin-top:8px;line-height:1.45}
+@media (max-width:480px){
+ .tabs button{font-size:12px;padding:9px 0}
+ #locBtn{font-size:12px;padding:0 9px}
+ .strip .v{font-size:15px}
+}
 /* Tachometer dial, same Auto Meter style as the Decibel Meter
    (Andrew, Dec 15): dark bezel, white face, red needle, digital
    window. Evenly spaced 1-2-5 scale 0-1000 Mbps so 2 Mbps upload and 350 Mbps
@@ -72,9 +81,21 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 #history .meta{color:var(--muted);font-size:11px}
 /* v2.6.0: mode tabs (Speed / Video / Edge Ping), early stats strip,
    video ladder, edge list, card-style history rows. */
-.tabs{display:flex;gap:6px;margin-top:10px;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:4px}
-.tabs button{flex:1;border:0;background:transparent;color:var(--muted);font-size:15px;font-weight:800;padding:9px 4px;border-radius:999px;cursor:pointer}
+.tabs{display:flex;flex:1;min-width:0;gap:4px;background:var(--card);border:1px solid var(--border);border-radius:999px;padding:4px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--muted);font-size:13px;font-weight:800;padding:9px 2px;border-radius:999px;cursor:pointer;white-space:nowrap}
 .tabs button.on{background:var(--accent);color:#fff}
+.tabs button:disabled{opacity:.45;cursor:default}
+/* v2.7.0 video player: real clips, resolution overlay, progress. */
+.player{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;margin-top:10px}
+.player video{width:100%;height:100%;display:block;object-fit:contain;background:#000}
+#vidOverlay{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.62);color:#fff;
+ font-size:20px;font-weight:900;padding:4px 12px;border-radius:999px;pointer-events:none}
+#vidStatus{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.78));
+ color:#fff;font-size:13px;font-weight:700;padding:22px 12px 10px;pointer-events:none;font-variant-numeric:tabular-nums}
+#vidBarWrap{height:6px;background:rgba(255,255,255,.28);border-radius:99px;margin-top:6px;overflow:hidden}
+#vidBar{height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .2s linear}
+.ladder .st{font-weight:800;white-space:nowrap}
+.ladder .fail{color:#ef4444}.ladder .testing{color:var(--accent)}
 .strip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .strip .cell{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:8px 6px;text-align:center}
 .strip .k{color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
@@ -99,12 +120,15 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 </head>
 <body>
 <div class="wrap">
-<header><span style="font-size:22px">🛜</span><h1>Speed Check</h1></header>
+<div class="toprow">
 <div class="tabs" role="tablist">
  <button id="tabSpeed" class="on">Speed</button>
  <button id="tabVideo">Video</button>
  <button id="tabEdge">Edge Ping</button>
 </div>
+<button id="locBtn" aria-label="Enable location">📍 Enable location</button>
+</div>
+<div id="locNote" style="display:none"></div>
 <div class="strip" id="strip">
  <div class="cell"><div class="k">Total tests</div><div class="v" id="stTotal">—</div></div>
  <div class="cell"><div class="k">Data used</div><div class="v" id="stData">—</div></div>
@@ -143,7 +167,13 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 <button id="go">GO</button>
 <div class="panel" id="videoPanel" style="display:none">
  <h2>Video streaming test</h2>
- <div id="videoResult" style="font-size:15px">Measures sustained download for 8 seconds, keeps 30% headroom, and reports the highest video quality this connection should stream without buffering.</div>
+ <div id="videoResult" style="font-size:15px">Plays real test clips streamed from your NUC, climbing 144p → 2160p (4K) until one buffers. The highest resolution that plays smooth is your result. This measures this device's path to home, and data used is shown as it goes.</div>
+ <div class="player">
+  <video id="vid" playsinline muted preload="none"></video>
+  <div id="vidOverlay" style="display:none">—</div>
+  <div id="vidStatus" style="display:none"><span id="vidStatusText"></span>
+   <div id="vidBarWrap"><div id="vidBar"></div></div></div>
+ </div>
  <div class="ladder" id="ladder" style="margin-top:8px"></div>
 </div>
 <div class="panel" id="edgePanel" style="display:none">
@@ -152,7 +182,7 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
  <button id="pingAll" style="width:100%;padding:11px;border-radius:999px;border:2px solid var(--accent);background:transparent;color:var(--text);font-size:16px;font-weight:800;cursor:pointer;margin-bottom:6px">Ping all edge points</button>
  <div id="edgeList"></div>
 </div>
-<div class="stats">
+<div class="stats" id="statsGrid">
   <div class="stat"><div class="k">↓ Download</div><div class="v" id="sDown">— <small>Mbps</small></div></div>
   <div class="stat"><div class="k">↑ Upload</div><div class="v" id="sUp">— <small>Mbps</small></div></div>
   <div class="stat"><div class="k">Ping</div><div class="v" id="sPing">— <small>ms</small></div></div>
@@ -396,23 +426,85 @@ function deviceInfo(){
   /Safari/.test(ua)?'Safari':'Browser';
  return{device:plat+' '+browser,deviceId:id};
 }
-// Location (Andrew Dec 24): prompt like the other apps (Compass etc.)
-// when GO is tapped, in parallel with the test so a slow/denied fix
-// never blocks or delays the measurement. Coordinates ride along
-// with the saved result; no fix = result saved without them.
-function grabLocation(){
- return new Promise(resolve=>{
-  if(!navigator.geolocation){resolve(null);return;}
-  let settled=false;
-  const done=v=>{if(!settled){settled=true;resolve(v);}};
-  setTimeout(()=>done(null),6000);
-  try{navigator.geolocation.getCurrentPosition(
-   p=>done({lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5),
-            acc:Math.round(p.coords.accuracy||0)}),
-   ()=>done(null),{timeout:5500,maximumAge:60000});
-  }catch(e){done(null);}
- });
+// Location (Andrew Dec 24, moved Dec 27): ask on ENTRY, not only when
+// GO is tapped -- he opened the app and no prompt appeared. On load we
+// check the Permissions API where it exists and request right away in
+// both the granted and prompt states; where it does not exist (older
+// Safari) we just request. Honest limit: inside the Aero iframe iOS
+// may refuse to show a prompt at all unless the embedding page grants
+// geolocation permission, and some browsers want a user gesture first
+// -- so the top-hat "Enable location" button is always there as the
+// gesture path, and the note under it says what to do if no prompt
+// appears. A fix, once granted, is cached and rides along with every
+// saved result; denial just saves results without coordinates.
+let locState='unknown',lastLoc=null,locPromise=null;
+function setLocButton(){
+ const b=$('locBtn');
+ const map={unknown:['📍 Enable location',''],asking:['📍 Locating…',''],
+  on:['📍 Location on','on'],denied:['📍 Location off','off'],
+  unavailable:['📍 No location','off']};
+ const [text,cls]=map[locState]||map.unknown;
+ b.textContent=text;b.className=cls;
+ b.setAttribute('aria-label',locState==='on'?'Location on — tap to refresh fix':'Enable location');
+ const note=$('locNote');
+ if(locState==='denied'){
+  note.style.display='';
+  note.textContent='Location is off for this site, so results save without coordinates. '+
+   'Tap 📍 to try again — if no prompt appears inside Aero, open Speed Check directly '+
+   'in the browser once and allow location there (the embedded window may not be '+
+   'allowed to ask).';
+ }else if(locState==='unavailable'){
+  note.style.display='';
+  note.textContent='This browser does not offer location, so results save without coordinates.';
+ }else note.style.display='none';
 }
+function requestLocation(){
+ if(!navigator.geolocation){locState='unavailable';setLocButton();return Promise.resolve(null);}
+ if(locPromise)return locPromise;
+ locState='asking';setLocButton();
+ locPromise=new Promise(resolve=>{
+  let settled=false;
+  const done=v=>{if(!settled){settled=true;locPromise=null;resolve(v);}};
+  setTimeout(()=>done(lastLoc),9000);
+  try{navigator.geolocation.getCurrentPosition(
+   p=>{lastLoc={lat:+p.coords.latitude.toFixed(5),lon:+p.coords.longitude.toFixed(5),
+            acc:Math.round(p.coords.accuracy||0)};
+       locState='on';setLocButton();
+       try{edgeOrigin={lat:lastLoc.lat,lon:lastLoc.lon,label:'your location'};
+           $('edgeNote').textContent='Distance is from your location. Equivalent mph = round-trip miles ÷ ping time — how fast your signal effectively travelled there and back. Light in fiber does about 447 million mph, so even Tokyo is a small slice of that.';
+           if(mode==='edge')renderEdgeList();}catch(e){}
+       done(lastLoc);},
+   err=>{locState=err&&err.code===1?'denied':'unknown';
+         if(!lastLoc)setLocButton();else{locState='on';setLocButton();}
+         done(lastLoc);},
+   {timeout:8500,maximumAge:60000});
+  }catch(e){locState='unavailable';setLocButton();done(lastLoc);}
+ });
+ return locPromise;
+}
+function grabLocation(){
+ // Cached fix from entry wins; otherwise (re)ask -- GO / Ping-all are
+ // user gestures, which is exactly what a browser that refused the
+ // on-load request may have been waiting for.
+ if(lastLoc)return Promise.resolve(lastLoc);
+ return Promise.race([requestLocation(),sleep(6000).then(()=>lastLoc)]);
+}
+async function initLocation(){
+ setLocButton();
+ if(!navigator.geolocation){locState='unavailable';setLocButton();return;}
+ if(navigator.permissions&&navigator.permissions.query){
+  try{
+   const st=await navigator.permissions.query({name:'geolocation'});
+   st.onchange=()=>{if(st.state==='granted')requestLocation();
+                   else if(st.state==='denied'&&!lastLoc){locState='denied';setLocButton();}};
+   if(st.state==='denied'){locState='denied';setLocButton();return;}
+   requestLocation(); // granted or prompt: ask on entry either way
+   return;
+  }catch(e){/* Permissions API present but geolocation not queryable: fall through */}
+ }
+ requestLocation();
+}
+$('locBtn').onclick=()=>{requestLocation();};
 // Persistent history, server-side on the NUC like the Speedtest app
 // (Andrew Dec 23): not just this session/device. localStorage is only
 // a fallback if the server is unreachable, and any pre-v2.4 local
@@ -449,6 +541,7 @@ async function loadHistory(){
  }catch(e){renderHistory(localHistory());}
 }
 let historyAll=[],historyYear='all',historyDevice='all';
+let mode='speed'; // current tab; history/strip follow it (v2.7.0)
 function renderStrip(){
  const speed=historyAll.filter(r=>r.kind!=='video');
  const totalData=historyAll.reduce((a,r)=>a+(r.dataBytes||0),0);
@@ -463,19 +556,32 @@ function renderHistory(h){
  historyAll=h||[];
  renderStrip();
  const el=$('history');
- if(!historyAll.length){el.innerHTML='';return;}
- const years=[...new Set(historyAll.map(r=>new Date(r.t).getFullYear()))].sort((a,b)=>b-a);
- const devices=[...new Set(historyAll.map(r=>r.device).filter(Boolean))].sort();
+ // Separate histories per tab (Andrew Dec 27): the Video tab shows
+ // only video results, the Speed tab only speed results -- never the
+ // other kind's stats/recent tests.
+ const isVideo=mode==='video';
+ const base=historyAll.filter(r=>isVideo?r.kind==='video':r.kind!=='video');
+ const heading=isVideo?'Recent video tests':'Recent tests';
+ if(!base.length){
+  el.innerHTML='<h2>'+heading+'</h2><div class="meta"><span>'+
+   (isVideo?'No video tests yet — tap GO and watch it climb the resolutions.'
+           :'No speed tests yet — tap GO.')+'</span></div>';
+  return;
+ }
+ const years=[...new Set(base.map(r=>new Date(r.t).getFullYear()))].sort((a,b)=>b-a);
+ const devices=[...new Set(base.map(r=>r.device).filter(Boolean))].sort();
  if(historyYear!=='all'&&!years.includes(+historyYear))historyYear='all';
  if(historyDevice!=='all'&&!devices.includes(historyDevice))historyDevice='all';
- const rows=historyAll.filter(r=>
+ const rows=base.filter(r=>
   (historyYear==='all'||new Date(r.t).getFullYear()===+historyYear)&&
   (historyDevice==='all'||r.device===historyDevice));
- const speedRows=rows.filter(r=>r.kind!=='video');
- const avg=k=>speedRows.length?speedRows.reduce((a,r)=>a+(r[k]||0),0)/speedRows.length:0;
+ const avg=k=>rows.length?rows.reduce((a,r)=>a+(r[k]||0),0)/rows.length:0;
  const dataSum=rows.reduce((a,r)=>a+(r.dataBytes||0),0);
  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- el.innerHTML='<h2>Recent tests</h2>'+
+ const bestQuality=rows.reduce((best,r)=>{
+  const n=parseInt(r.quality,10);
+  return n&&(!best||n>best.n)?{n,q:r.quality}:best;},null);
+ el.innerHTML='<h2>'+heading+'</h2>'+
   '<div class="filters"><select id="histYear" aria-label="Filter by year">'+
   '<option value="all">All years</option>'+
   years.map(y=>'<option value="'+y+'"'+(String(y)===historyYear?' selected':'')+'>'+y+'</option>').join('')+
@@ -484,8 +590,9 @@ function renderHistory(h){
   devices.map(d=>'<option value="'+esc(d)+'"'+(d===historyDevice?' selected':'')+'>'+esc(d)+'</option>').join('')+
   '</select></div>'+
   '<div class="summary"><span>'+rows.length+' test'+(rows.length===1?'':'s')+
-  (historyYear==='all'?'':' in '+historyYear)+' · '+fmtBytes(dataSum)+' data</span><span>avg ↓ '+fmt(avg('down'))+
-  ' ↑ '+fmt(avg('up'))+' Mbps</span></div>'+
+  (historyYear==='all'?'':' in '+historyYear)+' · '+fmtBytes(dataSum)+' data</span><span>'+
+  (isVideo?(bestQuality?'best '+esc(bestQuality.q)+' smooth':'')
+          :'avg ↓ '+fmt(avg('down'))+' ↑ '+fmt(avg('up'))+' Mbps')+'</span></div>'+
   rows.slice(0,50).map(r=>{
    const when=new Date(r.t).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
    const where=(r.lat!=null&&r.lon!=null)?' · '+r.lat.toFixed(4)+', '+r.lon.toFixed(4):'';
@@ -493,42 +600,220 @@ function renderHistory(h){
    const badge=r.kind==='video'?' <span class="badge">VIDEO '+(r.quality?esc(r.quality):'')+'</span>':'';
    const data=r.dataBytes!=null?' · '+fmtBytes(r.dataBytes)+' data'+
      (r.downBytes!=null?' (↓ '+fmtBytes(r.downBytes)+(r.upBytes?' ↑ '+fmtBytes(r.upBytes):'')+')':''):'';
+   const rungs=r.rungs?' · '+esc(r.rungs):'';
+   const res=r.kind==='video'
+    ?'🎬 '+(r.quality?esc(r.quality):'—')+' smooth · ↓ '+fmt(r.down)+' Mbps measured · '+fmtMs(r.ping)+' ms ping'
+    :'↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms ping · '+fmtMs(r.jitter)+' ms jitter';
    return '<div class="row"><div class="when">'+when+badge+'</div>'+
-    '<div class="res">↓ '+fmt(r.down)+(r.kind==='video'?'':' ↑ '+fmt(r.up))+' Mbps · '+fmtMs(r.ping)+' ms ping · '+fmtMs(r.jitter)+' ms jitter</div>'+
-    '<div class="meta">'+(dev+where).replace(/^ · /,'')+data+'</div></div>';
+    '<div class="res">'+res+'</div>'+
+    '<div class="meta">'+(dev+where).replace(/^ · /,'')+data+rungs+'</div></div>';
   }).join('')+
   (rows.length>50?'<div class="meta"><span>Showing newest 50 of '+rows.length+' — filter by year or device to narrow.</span></div>':'');
  $('histYear').onchange=e=>{historyYear=e.target.value;renderHistory(historyAll);};
  $('histDevice').onchange=e=>{historyDevice=e.target.value;renderHistory(historyAll);};
 }
 loadHistory();
-// --- modes (Andrew Dec 26): Speed | Video | Edge Ping ---
-let mode='speed';
+initLocation(); // ask for location on entry (Andrew Dec 27)
+// --- modes (Andrew Dec 26, distinct views Dec 27): Speed | Video |
+// Edge Ping. Each tab is its own view: Video hides the tachometer,
+// the speed stat cards, the stats strip, and non-video history;
+// Edge hides the speed furniture too.
 function setTab(m){
+ if(running)return;
  mode=m;
  for(const [id,name] of [['tabSpeed','speed'],['tabVideo','video'],['tabEdge','edge']])
   $(id).classList.toggle('on',name===m);
- $('dialWrap').style.display=m==='edge'?'none':'';
+ $('dialWrap').style.display=m==='speed'?'':'none';
+ $('statsGrid').style.display=m==='speed'?'':'none';
+ $('strip').style.display=m==='speed'?'':'none';
  $('go').style.display=m==='edge'?'none':'';
- document.querySelector('.stats').style.display=m==='edge'?'none':'';
  $('videoPanel').style.display=m==='video'?'':'none';
  $('edgePanel').style.display=m==='edge'?'':'none';
+ $('history').style.display=m==='edge'?'none':'';
  $('go').textContent=m==='video'?'GO — VIDEO TEST':'GO';
- if(m==='edge')renderEdgeList();
+ if(m==='edge')renderEdgeList();else renderHistory(historyAll);
 }
 $('tabSpeed').onclick=()=>setTab('speed');
 $('tabVideo').onclick=()=>setTab('video');
 $('tabEdge').onclick=()=>setTab('edge');
-// Video ladder: bitrate a stream needs (Mbps, typical adaptive
-// streaming ladders). Sustainable = measured x 0.7 headroom.
-const LADDER=[['4K (2160p)',25],['1440p',16],['1080p',8],['720p',5],['480p',2.5],['360p',1]];
-function renderLadder(sustainable){
- $('ladder').innerHTML=LADDER.map(([q,need])=>{
-  const ok=sustainable!=null&&sustainable>=need;
-  return '<div><span class="'+(ok?'ok':'no')+'">'+(ok?'✓':'✗')+' '+q+'</span><span class="no">needs ~'+need+' Mbps</span></div>';
+// Deep link: ?tab=video / ?tab=edge opens straight on that view.
+const tabParam=new URLSearchParams(location.search).get('tab');
+if(tabParam==='video'||tabParam==='edge')setTab(tabParam);
+// --- video test (Andrew Dec 27): actually PLAY escalating
+// resolutions. Real encoded clips (144p..2160p, realistic streaming
+// bitrates, 6s each) are served by the NUC with Range support; the
+// player climbs one rung at a time and stops at the first rung that
+// buffers. Nothing is inferred from a separate download number: a
+// rung passes only if it really plays smooth (whole clip downloaded
+// ahead of playback, or played to the end with <=0.75s of stalling),
+// and throughput/data are measured from what the player downloaded.
+let videoRungs=null; // manifest from /api/video-manifest
+const rungState={};  // label -> {state,mbps,bytes,stall}
+function renderLadder(){
+ const rungs=videoRungs||[
+  {label:'144p',bitrateMbps:0.3},{label:'240p',bitrateMbps:0.7},
+  {label:'360p',bitrateMbps:1},{label:'480p',bitrateMbps:2.5},
+  {label:'720p',bitrateMbps:5},{label:'1080p',bitrateMbps:8},
+  {label:'1440p',bitrateMbps:16},{label:'2160p',bitrateMbps:25}];
+ $('ladder').innerHTML=rungs.map(r=>{
+  const s=rungState[r.label]||{state:'waiting'};
+  const name=r.label==='2160p'?'2160p (4K)':r.label;
+  let right;
+  if(s.state==='pass')right='<span class="st ok">✓ smooth · '+fmt(s.mbps)+' Mbps</span>';
+  else if(s.state==='fail')right='<span class="st fail">✗ buffered'+(s.stall?' ('+s.stall.toFixed(1)+'s stall)':'')+'</span>';
+  else if(s.state==='testing')right='<span class="st testing">▶ playing…</span>';
+  else if(s.state==='skipped')right='<span class="st no">— not reached</span>';
+  else right='<span class="st no">needs ~'+r.bitrateMbps+' Mbps</span>';
+  return '<div><span class="'+(s.state==='pass'?'ok':s.state==='fail'?'fail':'no')+'">'+
+   name+'</span>'+right+'</div>';
  }).join('');
 }
-renderLadder(null);
+renderLadder();
+async function loadVideoManifest(){
+ const res=await fetch('/api/video-manifest',{cache:'no-store'});
+ if(!res.ok)throw new Error('video manifest unavailable');
+ const data=await res.json();
+ videoRungs=(data.rungs||[]).filter(r=>r.available);
+ if(!videoRungs.length)throw new Error('test clips are not generated on the NUC yet');
+ return videoRungs;
+}
+function playRung(rung,dataSoFar){
+ return new Promise(resolve=>{
+  const vid=$('vid');
+  const dur=rung.duration||6;
+  const url=rung.url+'?r='+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+  try{performance.clearResourceTimings();}catch(e){}
+  let startedAt=null,stallStart=null,stallTotal=0,maxStall=0,
+      downloadDoneAt=null,lastTime=-1,lastAdvance=performance.now(),finished=false;
+  const t0=performance.now();
+  $('vidOverlay').style.display='';$('vidOverlay').textContent=rung.label==='2160p'?'2160p (4K)':rung.label;
+  $('vidStatus').style.display='';
+  const bufferedSecs=()=>{let s=0,end=0;
+   try{for(let i=0;i<vid.buffered.length;i++){s+=vid.buffered.end(i)-vid.buffered.start(i);
+    end=Math.max(end,vid.buffered.end(i));}}catch(e){}
+   return{secs:s,end};};
+  const finish=(pass,reason)=>{
+   if(finished)return;finished=true;
+   clearInterval(timer);
+   vid.removeEventListener('waiting',onWaiting);
+   vid.removeEventListener('playing',onPlaying);
+   vid.removeEventListener('ended',onEnded);
+   vid.removeEventListener('error',onError,true);
+   if(stallStart!=null){const s=(performance.now()-stallStart)/1000;
+    stallTotal+=s;maxStall=Math.max(maxStall,s);stallStart=null;}
+   // Measured bytes: resource timing for this exact clip URL when the
+   // browser reports it; otherwise the buffered fraction of the file.
+   let bytes=null;
+   try{const entries=performance.getEntriesByName(new URL(url,location.href).href);
+    const e=entries[entries.length-1];
+    if(e&&(e.transferSize||e.encodedBodySize))bytes=e.transferSize||e.encodedBodySize;}catch(e){}
+   if(bytes==null)bytes=Math.round(Math.min(1,bufferedSecs().secs/dur)*(rung.bytes||0));
+   const dlSecs=((downloadDoneAt||performance.now())-t0)/1000;
+   const mbps=dlSecs>0?bytes*8/dlSecs/1e6:0;
+   if(!pass){ // stop the download: a failed rung must not keep
+    try{vid.pause();vid.removeAttribute('src');vid.load();}catch(e){} // eating data in the background
+   }
+   resolve({rung,pass,reason,bytes,mbps,stall:stallTotal,maxStall});
+  };
+  const onWaiting=()=>{if(startedAt!=null&&stallStart==null)stallStart=performance.now();};
+  const onPlaying=()=>{if(startedAt==null)startedAt=performance.now();
+   if(stallStart!=null){const s=(performance.now()-stallStart)/1000;
+    stallTotal+=s;maxStall=Math.max(maxStall,s);stallStart=null;}};
+  const onEnded=()=>finish(stallTotal<=0.75&&maxStall<=0.75,'ended');
+  const onError=()=>finish(false,'playback error');
+  vid.addEventListener('waiting',onWaiting);
+  vid.addEventListener('playing',onPlaying);
+  vid.addEventListener('ended',onEnded);
+  vid.addEventListener('error',onError,true);
+  vid.muted=true;vid.playsInline=true;
+  vid.src=url;vid.load();
+  const playPromise=vid.play();
+  if(playPromise&&playPromise.catch)playPromise.catch(()=>{
+   $('vidStatusText').textContent='Tap the player to start '+rung.label+' playback…';
+   vid.controls=true; // gesture fallback if autoplay was refused
+  });
+  const timer=setInterval(()=>{
+   const now=performance.now(),buf=bufferedSecs();
+   const ahead=Math.max(0,buf.end-vid.currentTime);
+   if(downloadDoneAt==null&&buf.end>=dur-0.25)downloadDoneAt=now;
+   if(vid.currentTime>lastTime+0.05){lastTime=vid.currentTime;lastAdvance=now;}
+   // Frozen picture with nothing buffered ahead counts as a stall
+   // even if the browser never fired 'waiting'.
+   if(startedAt!=null&&!vid.paused&&!vid.ended&&ahead<0.1&&
+      now-lastAdvance>1000&&stallStart==null)stallStart=lastAdvance+1000;
+   const curStall=stallStart!=null?(now-stallStart)/1000:0;
+   const bytesEst=Math.round(Math.min(1,buf.secs/dur)*(rung.bytes||0));
+   const mbps=(now-t0)>300?bytesEst*8/((now-t0)/1000)/1e6:0;
+   const pct=Math.min(100,Math.round(vid.currentTime/dur*100));
+   $('vidBar').style.width=pct+'%';
+   $('vidStatusText').textContent=
+    (startedAt==null?'Buffering ':'Playing ')+rung.label+' · '+pct+'% · '+
+    fmt(mbps)+' Mbps · '+ahead.toFixed(1)+'s buffered ahead'+
+    (stallTotal+curStall>0.05?' · stalled '+(stallTotal+curStall).toFixed(1)+'s':'')+
+    ' · data '+fmtBytes(dataSoFar+bytesEst);
+   // Pass early once the whole clip is in hand and 2.5s has played
+   // smooth -- the rest is local playback, waiting only wastes time.
+   if(downloadDoneAt!=null&&vid.currentTime>=2.5&&stallTotal+curStall<=0.75)
+    finish(true,'fully buffered, smooth');
+   else if(stallTotal+curStall>2||curStall>3)finish(false,'buffered');
+   else if(startedAt==null&&now-t0>12000)finish(false,'never started');
+   else if(now-t0>25000)finish(false,'timed out');
+  },200);
+ });
+}
+// Video-mode ping measures the NUC path the clips actually travel,
+// not Cloudflare -- and a ping failure must never block playback.
+async function pingNuc(){
+ const times=[];
+ for(let i=0;i<6;i++){
+  const t0=performance.now();
+  try{await fetch('/api/ping?r='+Math.random(),{cache:'no-store'});
+      times.push(performance.now()-t0);}catch(e){}
+  await sleep(30);
+ }
+ if(!times.length)return{ping:0,jitter:0};
+ const samples=times.slice(1); // first carries connection setup
+ let jit=0;
+ for(let i=1;i<samples.length;i++)jit+=Math.abs(samples[i]-samples[i-1]);
+ const sorted=[...samples].sort((a,b)=>a-b);
+ return{ping:sorted[Math.floor(sorted.length/2)],
+        jitter:samples.length>1?jit/(samples.length-1):0};
+}
+async function runVideoTest(){
+ const rungs=await loadVideoManifest();
+ for(const k of Object.keys(rungState))delete rungState[k];
+ renderLadder();
+ const capBytes=rungs.reduce((a,r)=>a+(r.bytes||0),0);
+ $('videoResult').innerHTML='Climbing the ladder — each rung is a real '+
+  (rungs[0].duration||6)+'-second clip streamed from your NUC. Max data if every '+
+  'rung passes: <strong>'+fmtBytes(capBytes)+'</strong>; it stops at the first rung that buffers.';
+ let dataBytes=0,highest=null,results=[];
+ for(const rung of rungs){
+  rungState[rung.label]={state:'testing'};renderLadder();
+  const res=await playRung(rung,dataBytes);
+  dataBytes+=res.bytes;results.push(res);
+  rungState[rung.label]={state:res.pass?'pass':'fail',mbps:res.mbps,stall:res.stall};
+  renderLadder();
+  if(res.pass)highest=res;else break;
+ }
+ for(const rung of rungs)
+  if(!rungState[rung.label])rungState[rung.label]={state:'skipped'};
+ renderLadder();
+ const quality=highest?highest.rung.label:'below 144p';
+ const failed=results.find(r=>!r.pass);
+ $('vidOverlay').textContent=highest?(quality==='2160p'?'2160p (4K) ✓':quality+' ✓'):'✗ below 144p';
+ $('vidStatusText').textContent='Done · data used '+fmtBytes(dataBytes)+
+  (failed?' · stopped at '+failed.rung.label+' ('+failed.reason+')':' · every rung smooth');
+ $('vidBar').style.width='100%';
+ $('videoResult').innerHTML='Highest smooth resolution: <strong>'+
+  (quality==='2160p'?'2160p (4K)':quality)+'</strong>'+
+  (highest?' — played clean at '+fmt(highest.mbps)+' Mbps measured':' — even 144p buffered')+
+  (failed?'; '+failed.rung.label+' buffered and stopped the climb':'')+
+  '. Data used: '+fmtBytes(dataBytes)+'.';
+ return{quality,dataBytes,results,
+  down:highest?highest.mbps:(failed?failed.mbps:0),
+  rungs:results.map(r=>r.rung.label+(r.pass?'✓':'✗')).join(' ')};
+}
 // --- edge points (Andrew Dec 26): browse, tap to ping, get ping +
 // equivalent mph there-and-back. AWS regional endpoints are real
 // places; Cloudflare/Google are anycast (nearest edge, labelled).
@@ -586,26 +871,20 @@ $('pingAll').onclick=async()=>{
 };
 $('go').onclick=async()=>{
  if(running)return;running=true;$('go').disabled=true;$('go').textContent='…';
+ for(const id of ['tabSpeed','tabVideo','tabEdge'])$(id).disabled=true;
  gauge(null);stat('sDown',null,'Mbps');stat('sUp',null,'Mbps');stat('sPing',null,'ms',true);stat('sJit',null,'ms',true);
  $('sData').textContent='—';
- const locationPromise=grabLocation(); // prompt now, resolve in parallel
+ const locationPromise=grabLocation(); // cached entry fix, or ask on this gesture
  try{
-  setPhase('Pinging…','zone-ping');
-  const{ping,jitter}=await pingTest();
+  if(mode!=='video')setPhase('Pinging…','zone-ping');
+  const{ping,jitter}=mode==='video'?await pingNuc():await pingTest();
   stat('sPing',ping,'ms',true);stat('sJit',jitter,'ms',true);
   if(mode==='video'){
-   const down=await throughput('down');stat('sDown',down.mbps,'Mbps');
-   const sustainable=down.mbps*0.7;
-   const best=LADDER.find(([,need])=>sustainable>=need);
-   const quality=best?best[0]:'below 360p';
-   renderLadder(sustainable);
-   $('videoResult').innerHTML='This connection should stream <strong>'+quality+'</strong> without buffering — sustained '+fmt(down.mbps)+' Mbps measured, '+fmt(sustainable)+' Mbps usable after 30% headroom. Data used: '+fmtBytes(down.bytes)+'.';
-   $('sData').textContent=fmtBytes(down.bytes);
-   setPhase('Done — video '+quality,'zone-done');
+   const v=await runVideoTest();
    const loc=await locationPromise;
-   saveHistory({t:Date.now(),kind:'video',quality,down:down.mbps,up:0,ping,jitter,
-    downBytes:down.bytes,upBytes:0,dataBytes:down.bytes,...deviceInfo(),...(loc||{})});
-   await slowResetToZero();
+   saveHistory({t:Date.now(),kind:'video',quality:v.quality,rungs:v.rungs,
+    down:v.down,up:0,ping,jitter,
+    downBytes:v.dataBytes,upBytes:0,dataBytes:v.dataBytes,...deviceInfo(),...(loc||{})});
   }else{
    const down=await throughput('down');stat('sDown',down.mbps,'Mbps');
    setPhase('↓ Download done — resting…','zone-off');gauge(0,true);await sleep(900);
@@ -620,10 +899,11 @@ $('go').onclick=async()=>{
    await slowResetToZero(); // Fade to 0 from the end-of-upload needle position
   }
  }catch(e){
-  setPhase('Test failed: '+e.message+'. Check the connection and tap GO again.','zone-fail');
-  gauge(null);
+  if(mode==='video')$('videoResult').textContent='Video test failed: '+e.message+'. Check the connection and tap GO again.';
+  else{setPhase('Test failed: '+e.message+'. Check the connection and tap GO again.','zone-fail');gauge(null);}
  }
  running=false;$('go').disabled=false;$('go').textContent=mode==='video'?'GO — VIDEO TEST':'GO';
+ for(const id of ['tabSpeed','tabVideo','tabEdge'])$(id).disabled=false;
 };
 </script>
 </body>

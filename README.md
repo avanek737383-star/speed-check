@@ -14,9 +14,12 @@ History is persistent server-side on the NUC (`history.json`, last 5000
 tests, `/api/history`), so every device sees the same recent tests like
 the Speedtest app; pre-v2.4 localStorage entries migrate up once. Each
 result carries a device identifier (stable per-browser id + platform
-label) and, when location permission is granted on GO, coordinates;
-history can be filtered by year and device with an average summary.
-No ads, no tracking, no account.
+label) and, when location permission is granted, coordinates; history
+can be filtered by year and device with an average summary. Speed and
+video results keep separate histories in their own tabs. Location is
+requested on entry (with an "Enable location" button in the top row as
+the gesture fallback, since an embedded iOS window may not be allowed
+to prompt). No ads, no tracking, no account.
 
 ## Run
 
@@ -25,6 +28,42 @@ OpenRC service `speed-check`, exposed tailnet-only via Tailscale Serve
 on port 8474.
 
 Version: see `VERSION`.
+
+## v2.7.0 (Dec 27, 2026)
+
+- Real video test (Andrew's screenshots: the Video tab never played a
+  video, the tachometer and speed stats/recent tests showed there, and
+  the inferred quality was not a playback test). The Video tab is now
+  its own view -- no tachometer, no speed stat cards/strip, only video
+  history -- with a real player that climbs 144p → 240p → 360p → 480p
+  → 720p → 1080p → 1440p → 2160p (4K), playing an actual encoded clip
+  per rung streamed from the NUC (`/video/<rung>.mp4`, Range/206
+  support, `/api/video-manifest`), and stops at the first rung that
+  buffers. A rung passes only if it plays smooth (whole clip buffered
+  ahead, or to the end with ≤0.75s of stalls); the overlay shows the
+  current resolution, progress %, measured Mbps, buffered-ahead
+  seconds, and data used so far. Clips are 6s muted test patterns at
+  realistic streaming bitrates (0.3–25 Mbps), generated once by
+  `tools/generate-video-ladder.sh` into `public/video/` (gitignored,
+  ~48 MB total; the server regenerates missing clips in the background
+  on startup when ffmpeg is present). Max data per run is the full
+  ladder (~48 MB) and the UI states it before starting; a failed
+  rung's download is stopped immediately. Note this measures the
+  device's path to the NUC (LAN/tailnet), which is the honest label
+  shown in the UI. Video history rows carry quality + per-rung
+  ✓/✗; `/api/stats` adds `bestVideoQuality`/`videoDataBytes`.
+- App-ified top-hat (Andrew): the "Speed Check" header row is gone on
+  desktop and phone. The tabs row is now the top row, aligned with the
+  Aero Awake sun (safe-area + 28px top padding, 52px of room left on
+  the right for the sun).
+- Location on entry (Andrew: no prompt appeared): the page checks the
+  Permissions API and requests geolocation on load (granted or prompt
+  state; plain request where the API is missing), caches the fix for
+  results and Edge Ping distances, and keeps a clear "📍 Enable
+  location" button in the top row as the user-gesture path. Denial is
+  handled gracefully with an explanatory note; inside the Aero iframe
+  iOS may still refuse to prompt, in which case the note says to grant
+  it once in the browser directly.
 
 ## v2.6.0 (Dec 26, 2026)
 

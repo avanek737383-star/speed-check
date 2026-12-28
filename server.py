@@ -2,19 +2,92 @@
 """Speed Check — ad-free speed test service.
 
 Serves the static page plus local test endpoints so the browser can
-measure the device<->NUC link (LAN / Tailscale). The "Internet" mode
-runs entirely in the browser against Cloudflare's edge; this server
-is not involved in that measurement.
+measure the device<->NUC link (LAN / Tailscale). The speed test runs
+entirely in the browser against Cloudflare's edge; this server is not
+involved in that measurement. The video test (v2.7.0) is the opposite:
+it plays real encoded clips served from here, rung by rung, so it
+measures this device's path to the NUC.
 """
 import http.server
 import json
 import os
+import re
+import shutil
+import subprocess
 import threading
 import time
 import urllib.parse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, "public")
+# Video ladder (Andrew Dec 27 2026): one real clip per resolution,
+# generated once by tools/generate-video-ladder.sh (gitignored, ~44 MB
+# total) and served with Range support so the browser streams it the
+# way it would stream any video. Bitrates are realistic adaptive-
+# streaming values; clips are 6 seconds, muted test pattern.
+VIDEO_DIR = os.environ.get("SPEEDCHECK_VIDEO_DIR", os.path.join(PUBLIC, "video"))
+VIDEO_DURATION = 6
+VIDEO_RUNGS = [
+    # label, width, height, bitrate Mbps
+    ("144p", 256, 144, 0.3),
+    ("240p", 426, 240, 0.7),
+    ("360p", 640, 360, 1.0),
+    ("480p", 854, 480, 2.5),
+    ("720p", 1280, 720, 5.0),
+    ("1080p", 1920, 1080, 8.0),
+    ("1440p", 2560, 1440, 16.0),
+    ("2160p", 3840, 2160, 25.0),
+]
+_VIDEO_FILES = {label + ".mp4" for label, *_ in VIDEO_RUNGS}
+
+
+def _video_manifest():
+    rungs = []
+    for label, w, h, mbps in VIDEO_RUNGS:
+        path = os.path.join(VIDEO_DIR, label + ".mp4")
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            size = 0
+        rungs.append({
+            "label": label, "width": w, "height": h,
+            "bitrateMbps": mbps, "duration": VIDEO_DURATION,
+            "url": "/video/" + label + ".mp4",
+            "bytes": size, "available": size > 0,
+        })
+    return {"rungs": rungs,
+            "totalBytes": sum(r["bytes"] for r in rungs if r["available"])}
+
+
+def _ensure_videos_async():
+    """Generate missing ladder clips once, in the background.
+
+    No-op when the clips already exist (the normal case on the NUC),
+    when ffmpeg is absent, or when SPEEDCHECK_NO_AUTOGEN is set (tests).
+    """
+    if os.environ.get("SPEEDCHECK_NO_AUTOGEN"):
+        return
+    def present(name):
+        try:
+            return os.path.getsize(os.path.join(VIDEO_DIR, name)) > 0
+        except OSError:
+            return False
+
+    if all(present(f) for f in _VIDEO_FILES):
+        return
+    script = os.path.join(ROOT, "tools", "generate-video-ladder.sh")
+    if not shutil.which("ffmpeg") or not os.path.exists(script):
+        return
+
+    def run():
+        try:
+            subprocess.run(["/bin/sh", script, VIDEO_DIR],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=1800)
+        except Exception:
+            pass
+
+    threading.Thread(target=run, daemon=True).start()
 CHUNK = os.urandom(65536)  # incompressible-ish payload, reused
 MAX_BYTES = 200_000_000
 # Persistent test history (Andrew Dec 23: like the Speedtest app, not
@@ -74,6 +147,10 @@ def _clean_entry(raw):
     q = raw.get("quality")
     if isinstance(q, str) and q.strip():
         entry["quality"] = "".join(c for c in q.strip()[:32] if c.isprintable())
+    # v2.7.0: per-rung video outcome, e.g. "144p✓ 240p✓ 360p✗".
+    rungs = raw.get("rungs")
+    if isinstance(rungs, str) and rungs.strip():
+        entry["rungs"] = "".join(c for c in rungs.strip()[:128] if c.isprintable())
     # Device identifier + location (Andrew Dec 24): compare results
     # across devices/places, filter history by year/device in the UI.
     for key in ("device", "deviceId"):
@@ -121,8 +198,93 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache, must-revalidate")
         super().end_headers()
 
+    def _serve_video(self, name, head_only=False):
+        """Serve one ladder clip with HTTP Range support (v2.7.0).
+
+        Browsers stream <video> with range requests; without 206
+        responses Safari in particular may refuse to play or may
+        download the whole file before starting, which would fake the
+        buffering behaviour this test exists to measure. Whitelist
+        only -- no path traversal. no-store so every test run really
+        re-downloads instead of replaying from cache.
+        """
+        if name not in _VIDEO_FILES:
+            self.send_error(404)
+            return
+        path = os.path.join(VIDEO_DIR, name)
+        try:
+            size = os.path.getsize(path)
+            f = open(path, "rb")
+        except OSError:
+            self.send_error(404)
+            return
+        start, end = 0, size - 1
+        range_header = self.headers.get("Range", "")
+        m = re.match(r"bytes=(\d*)-(\d*)$", range_header.strip())
+        partial = False
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start = int(m.group(1))
+                if m.group(2):
+                    end = min(int(m.group(2)), size - 1)
+            else:  # suffix range: last N bytes
+                start = max(0, size - int(m.group(2)))
+            if start > end or start >= size:
+                f.close()
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self._no_store()
+                self.end_headers()
+                return
+            partial = True
+        length = end - start + 1
+        self.send_response(206 if partial else 200)
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        if partial:
+            self.send_header("Content-Range",
+                             "bytes %d-%d/%d" % (start, end, size))
+        self._no_store()
+        self.end_headers()
+        if head_only:
+            f.close()
+            return
+        try:
+            f.seek(start)
+            remaining = length
+            while remaining > 0:
+                piece = f.read(min(65536, remaining))
+                if not piece:
+                    break
+                self.wfile.write(piece)
+                remaining -= len(piece)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            f.close()
+
+    def do_HEAD(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.startswith("/video/"):
+            self._serve_video(os.path.basename(parsed.path), head_only=True)
+            return
+        super().do_HEAD()
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.startswith("/video/"):
+            self._serve_video(os.path.basename(parsed.path))
+            return
+        if parsed.path == "/api/video-manifest":
+            body = json.dumps(_video_manifest()).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self._no_store()
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if parsed.path == "/api/ping":
             body = b"pong"
             self.send_response(200)
@@ -176,10 +338,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             def avg(rows, k):
                 vals = [e[k] for e in rows if isinstance(e.get(k), (int, float))]
                 return round(sum(vals) / len(vals), 1) if vals else None
+            video = [e for e in entries if e.get("kind") == "video"]
+            def quality_num(e):
+                m = re.match(r"(\d+)", e.get("quality") or "")
+                return int(m.group(1)) if m else 0
+            best_video = max(video, key=quality_num, default=None)
             stats = {
                 "totalTests": len(entries),
                 "speedTests": len(speed),
-                "videoTests": len(entries) - len(speed),
+                "videoTests": len(video),
+                "bestVideoQuality": (best_video.get("quality")
+                                     if best_video and quality_num(best_video)
+                                     else None),
+                "videoDataBytes": sum(e.get("dataBytes", 0) for e in video),
                 "totalDataBytes": sum(e.get("dataBytes", 0) for e in entries),
                 "avgDown": avg(speed, "down"), "avgUp": avg(speed, "up"),
                 "avgPing": avg(speed, "ping"),
@@ -266,4 +437,5 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8115"))
+    _ensure_videos_async()
     http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

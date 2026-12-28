@@ -1,3 +1,6 @@
 __pycache__/
 *.log
 history.json
+# v2.7.0 video ladder clips: generated once on the NUC by
+# tools/generate-video-ladder.sh (~48 MB of binaries, not in git)
+public/video/*.mp4

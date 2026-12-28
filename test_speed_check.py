@@ -2,7 +2,15 @@
 import json, os, subprocess, sys, tempfile, time, urllib.request
 
 PORT = 18115
-env = dict(os.environ, PORT=str(PORT), SPEEDCHECK_HISTORY=os.path.join(tempfile.mkdtemp(), "history.json"))
+# v2.7.0: dummy ladder clip in a temp video dir so manifest/range
+# serving is testable without the real ~44 MB of clips; autogen off
+# so the test server never spawns ffmpeg.
+video_dir = tempfile.mkdtemp()
+with open(os.path.join(video_dir, "720p.mp4"), "wb") as f:
+    f.write(b"\x00\x00\x00\x18ftypmp42" + b"v" * 99988)
+env = dict(os.environ, PORT=str(PORT),
+           SPEEDCHECK_HISTORY=os.path.join(tempfile.mkdtemp(), "history.json"),
+           SPEEDCHECK_VIDEO_DIR=video_dir, SPEEDCHECK_NO_AUTOGEN="1")
 proc = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "server.py")], env=env)
 try:
     for _ in range(50):
@@ -41,7 +49,7 @@ try:
     # v2.0.0 tachometer + methodology (Andrew Dec 15 vs Ookla)
     for needle in ["dialTicks","zone-pill","75th percentile","warm-up, discarded",
                    "upload.onprogress","WORKERS=kind==='down'?8:6",
-                   "fmtMs","max-width:calc(100% - 218px)",
+                   "fmtMs",
                    "(mbps-shown)*0.16",
                    "now-s[0]<=2000","zone-done'?'#a78bfa",
                    # v2.2.0: no disclaimer, no duplicate Done pill, needle
@@ -54,15 +62,16 @@ try:
     assert page.index('id="phase"') < page.index('<svg class="dial"')
     assert "long disclaimer" not in page and "Ookla opens many connections" not in page
     assert 'id="note"' not in page and "const NOTES" not in page
-    # v2.3.0: title level with Awake/X (no embedded push-down), Internet-only
-    # (no mode toggle), Wi-Fi emoji instead of the hub's rocket
-    assert "🛜" in page and "🚀" not in page
+    # v2.3.0: Internet-only (no mode toggle). v2.7.0 supersedes the
+    # title row: app-ified, no in-app header at all (Andrew Dec 27)
+    assert "🚀" not in page
+    assert "<h1>" not in page and "<header" not in page and "🛜" not in page
     assert 'id="mNet"' not in page and 'id="mNuc"' not in page and "setMode" not in page
     assert "body.embedded .wrap" not in page and "84px" not in page
     assert "CF+'/__up?r='" in page and "'/api/up'" not in page
     # v2.4.0: server history UI + fade from upload, no download jump
     for needle in ["/api/history", "loadHistory()", "speedcheck-history-migrated",
-                   "<h2>Recent tests</h2>", "Fade to 0 from the end-of-upload",
+                   "Recent tests", "Fade to 0 from the end-of-upload",
                    "zone==='zone-up'||zone==='zone-done'"]:
         assert needle in page, needle
     assert "gauge(down,true)" not in page
@@ -112,6 +121,75 @@ try:
     assert stats["totalTests"] == len(hist["history"]), stats
     assert stats["totalDataBytes"] == 990_000_000, stats
     assert stats["bestDown"] == 900, stats
+    # v2.7.0: top-hat tabs (safe-area+28, room for the Aero sun),
+    # distinct Video view (no tachometer/stats/strip there), real
+    # playback ladder, location asked on entry + Enable button
+    for needle in ["calc(env(safe-area-inset-top) + 28px)", "padding-right:52px",
+                   "toprow", 'id="locBtn"', "Enable location", "initLocation()",
+                   "navigator.permissions.query", "requestLocation()",
+                   "$('dialWrap').style.display=m==='speed'?'':'none'",
+                   "$('statsGrid').style.display=m==='speed'?'':'none'",
+                   "$('strip').style.display=m==='speed'?'':'none'",
+                   "Recent video tests", "r.kind==='video':r.kind!=='video'",
+                   'id="vid"', "playsinline", "vidOverlay", "vidStatus",
+                   "playRung", "runVideoTest", "/api/video-manifest",
+                   "144p", "2160p", "buffered ahead", "fully buffered, smooth",
+                   "tabParam"]:
+        assert needle in page, needle
+    # the old inferred-from-download video test is gone
+    assert "sustainable" not in page and "30% headroom" not in page
+    # manifest: 8 rungs 144p..2160p, dummy 720p available with size
+    manifest = json.loads(urllib.request.urlopen(
+        f"http://127.0.0.1:{PORT}/api/video-manifest").read())
+    labels = [r["label"] for r in manifest["rungs"]]
+    assert labels == ["144p", "240p", "360p", "480p", "720p",
+                      "1080p", "1440p", "2160p"], labels
+    rung720 = [r for r in manifest["rungs"] if r["label"] == "720p"][0]
+    assert rung720["available"] and rung720["bytes"] == 100000, rung720
+    assert rung720["width"] == 1280 and rung720["bitrateMbps"] == 5.0
+    assert manifest["totalBytes"] == 100000, manifest
+    # range serving: partial, suffix, unsatisfiable, whitelist, missing
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/video/720p.mp4",
+                                 headers={"Range": "bytes=100-199"})
+    resp = urllib.request.urlopen(req)
+    assert resp.status == 206 and len(resp.read()) == 100
+    assert resp.headers.get("Content-Range") == "bytes 100-199/100000"
+    assert resp.headers.get("Accept-Ranges") == "bytes"
+    assert resp.headers.get("Content-Type") == "video/mp4"
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/video/720p.mp4",
+                                 headers={"Range": "bytes=-50"})
+    resp = urllib.request.urlopen(req)
+    assert resp.status == 206 and len(resp.read()) == 50
+    assert resp.headers.get("Content-Range") == "bytes 99950-99999/100000"
+    resp = urllib.request.urlopen(f"http://127.0.0.1:{PORT}/video/720p.mp4")
+    assert resp.status == 200 and len(resp.read()) == 100000
+    for bad_url, headers in [
+            ("/video/720p.mp4", {"Range": "bytes=100000-100100"}),
+            ("/video/..%2fserver.py", {}),
+            ("/video/evil.mp4", {}),
+            ("/video/2160p.mp4", {})]:  # whitelisted but not generated here
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}{bad_url}",
+                                     headers=headers)
+        try:
+            urllib.request.urlopen(req)
+            raise AssertionError(bad_url + " should have failed")
+        except urllib.error.HTTPError as e:
+            assert e.code in (404, 416), (bad_url, e.code)
+    # video history entry: kind + quality + rungs stored, stats split
+    entry4 = {"t": 1766900000000, "down": 42.5, "up": 0, "ping": 18,
+              "jitter": 2, "kind": "video", "quality": "1080p",
+              "rungs": "144p✓ 240p✓ 360p✓ 480p✓ 720p✓ 1080p✓ 1440p✗",
+              "downBytes": 20000000, "upBytes": 0, "dataBytes": 20000000}
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/history",
+        data=json.dumps(entry4).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    hist = json.loads(urllib.request.urlopen(req).read())
+    top = hist["history"][0]
+    assert top["kind"] == "video" and top["quality"] == "1080p", top
+    assert top["rungs"].endswith("1440p✗"), top
+    stats = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/stats").read())
+    assert stats["videoTests"] == 1 and stats["bestVideoQuality"] == "1080p", stats
+    assert stats["videoDataBytes"] == 20000000, stats
+    assert stats["bestDown"] == 900, stats  # video down never pollutes speed stats
     print("speed-check tests pass")
 finally:
     proc.terminate()
