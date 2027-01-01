@@ -190,6 +190,17 @@ try:
     assert stats["videoTests"] == 1 and stats["bestVideoQuality"] == "1080p", stats
     assert stats["videoDataBytes"] == 20000000, stats
     assert stats["bestDown"] == 900, stats  # video down never pollutes speed stats
+    # v2.8.0 landscape/desktop 2-column (Andrew Jan 1, 2027): tachometer
+    # left, stat cards column 2, recent tests spread centered below,
+    # Data-this-test centered at every width, portrait 1-column
+    for needle in ["@media (min-width:820px)",
+                   '"dial stats" "go stats"',
+                   ".stats .stat:last-child{text-align:center}",
+                   "#history{grid-area:history",
+                   "max-width:980px",
+                   'body[data-mode="video"] #go{justify-self:center}',
+                   "document.body.dataset.mode=m"]:
+        assert needle in page, needle
     print("speed-check tests pass")
 finally:
     proc.terminate()
