@@ -116,6 +116,30 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
 #history .row .res{color:var(--text);font-size:15px;font-weight:800;margin-top:2px}
 #history .row .meta{margin-top:2px}
 .badge{display:inline-block;padding:1px 8px;border-radius:999px;background:rgba(56,189,248,.2);color:var(--accent);font-size:11px;font-weight:800;vertical-align:2px}
+
+/* v2.8.1 Recent tests reorganized by device (Andrew Jan 1, 2027):
+   cluttered one-line rows become a section per device with clear
+   columns -- date, download, upload, ping, jitter, data, location. */
+#history .devsec{border:1px solid var(--border);border-radius:16px;background:var(--card);
+ padding:12px 14px;margin-bottom:14px;display:block}
+#history .devhead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
+ border:0;padding:0 0 8px;color:var(--text);font-weight:800;font-size:15px}
+#history .devhead .devmeta{color:var(--muted);font-weight:700;font-size:12px}
+#history .hgrid{display:grid;gap:0 10px;align-items:baseline;
+ grid-template-columns:minmax(104px,1.35fr) repeat(4,minmax(52px,.72fr)) minmax(62px,.85fr) minmax(78px,1fr);
+ font-variant-numeric:tabular-nums}
+#history .hhead{color:var(--muted);font-size:10px;font-weight:800;text-transform:uppercase;
+ letter-spacing:.05em;border-bottom:1px solid var(--border);padding:4px 0}
+#history .hrow{border-bottom:1px solid var(--border);padding:7px 0;color:var(--text);font-size:13px}
+#history .hrow:last-child{border-bottom:0}
+#history .hrow .num{font-weight:800;white-space:nowrap}
+#history .hrow .dim{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#history .hrow .when2{font-weight:700;white-space:nowrap}
+@media (max-width:640px){
+ #history .hgrid{grid-template-columns:minmax(82px,1.3fr) repeat(4,minmax(40px,.7fr)) minmax(50px,.85fr) minmax(58px,1fr);gap:0 6px}
+ #history .hrow{font-size:11.5px}
+ #history .devsec{padding:10px}
+}
 /* v2.8.0 landscape/desktop (Andrew Jan 1, 2027): the single centered
    column wasted landscape width. Wide screens split 2-column -- the
    tachometer snaps to the left with GO under it, Download/Upload/
@@ -123,28 +147,37 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
    centered underneath everything. Portrait stays 1-column. */
 .stats .stat:last-child{text-align:center}
 @media (min-width:820px){
+ /* v2.8.1 grid rework (Andrew Jan 1, 2027): Total/Data/Avg/Best move
+    to the right-hand side. Right side = one consistent 2-column grid:
+    every card (strip totals, Download/Upload, Ping/Jitter, Data This
+    Test spanning both) shares the same column widths and card height.
+    Location integrates into the tabs row at the same height/width
+    rhythm instead of floating as an orphan pill. */
  .wrap{max-width:1180px;display:grid;column-gap:18px;align-items:start;
   grid-template-columns:minmax(340px,460px) minmax(0,1fr);
-  grid-template-areas:"top top" "loc loc" "strip strip"
-   "dial stats" "go stats" "video video" "edge edge" "history history"}
- .toprow{grid-area:top}
+  grid-template-areas:"top top" "loc loc" "dial strip" "dial stats" "go stats"
+   "video video" "edge edge" "history history"}
+ .toprow{grid-area:top;height:54px}
+ .tabs{height:54px}
+ .tabs button{font-size:15px}
+ #locBtn{height:54px;min-width:190px;padding:0 18px;font-size:15px;text-align:center}
  #locNote{grid-area:loc}
- .strip{grid-area:strip}
+ .strip{grid-area:strip;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
  #dialWrap{grid-area:dial}
- #go{grid-area:go;width:min(340px,100%)}
+ #go{grid-area:go;width:min(340px,100%);justify-self:center}
  #videoPanel{grid-area:video}
  #edgePanel{grid-area:edge}
- .stats{grid-area:stats;margin-top:8px;gap:14px}
- .stat{padding:18px 20px}
- .stat .v{font-size:34px}
+ .stats{grid-area:stats;margin-top:14px;gap:14px}
+ /* one card geometry for the whole right grid */
+ .strip .cell,.stat{min-height:86px;padding:14px 20px;border-radius:16px;
+  display:flex;flex-direction:column;justify-content:center}
+ .strip .cell{text-align:left}
+ .strip .k,.stat .k{font-size:12px}
+ .strip .v,.stat .v{font-size:32px;line-height:1.15}
+ .strip .v small,.stat .v small{font-size:13px}
  svg.dial{width:min(392px,100%)}
- #history{grid-area:history;width:100%;max-width:980px;margin:22px auto 0;
-  display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
- #history h2,#history .filters,#history .summary,#history>.meta{grid-column:1/-1}
+ #history{grid-area:history;width:100%;max-width:980px;margin:22px auto 0}
  #history h2{text-align:center}
- #history .row{margin-bottom:12px}
- /* Video tab: no dial/stats columns, so GO centers under the player
-    instead of sitting in the empty left column. */
  body[data-mode="video"] .wrap{grid-template-areas:"top top" "loc loc"
   "video video" "go go" "history history"}
  body[data-mode="video"] #go{justify-self:center}
@@ -154,8 +187,9 @@ svg.dial{width:min(308px,82vw);height:auto;display:block;filter:drop-shadow(0 12
    stat cards stay reachable without a long scroll. */
 @media (min-width:820px) and (max-height:520px){
  svg.dial{width:min(250px,100%)}
- .stat{padding:10px 16px}
- .stat .v{font-size:26px}
+ .strip .cell,.stat{min-height:64px;padding:8px 16px}
+ .strip .v,.stat .v{font-size:24px}
+ .toprow,.tabs,#locBtn{height:46px}
 }
 </style>
 </head>
@@ -634,21 +668,38 @@ function renderHistory(h){
   (historyYear==='all'?'':' in '+historyYear)+' · '+fmtBytes(dataSum)+' data</span><span>'+
   (isVideo?(bestQuality?'best '+esc(bestQuality.q)+' smooth':'')
           :'avg ↓ '+fmt(avg('down'))+' ↑ '+fmt(avg('up'))+' Mbps')+'</span></div>'+
-  rows.slice(0,50).map(r=>{
-   const when=new Date(r.t).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-   const where=(r.lat!=null&&r.lon!=null)?' · '+r.lat.toFixed(4)+', '+r.lon.toFixed(4):'';
-   const dev=r.device?' · '+esc(r.device)+(r.deviceId?' ('+esc(r.deviceId)+')':''):'';
-   const badge=r.kind==='video'?' <span class="badge">VIDEO '+(r.quality?esc(r.quality):'')+'</span>':'';
-   const data=r.dataBytes!=null?' · '+fmtBytes(r.dataBytes)+' data'+
-     (r.downBytes!=null?' (↓ '+fmtBytes(r.downBytes)+(r.upBytes?' ↑ '+fmtBytes(r.upBytes):'')+')':''):'';
-   const rungs=r.rungs?' · '+esc(r.rungs):'';
-   const res=r.kind==='video'
-    ?'🎬 '+(r.quality?esc(r.quality):'—')+' smooth · ↓ '+fmt(r.down)+' Mbps measured · '+fmtMs(r.ping)+' ms ping'
-    :'↓ '+fmt(r.down)+' ↑ '+fmt(r.up)+' Mbps · '+fmtMs(r.ping)+' ms ping · '+fmtMs(r.jitter)+' ms jitter';
-   return '<div class="row"><div class="when">'+when+badge+'</div>'+
-    '<div class="res">'+res+'</div>'+
-    '<div class="meta">'+(dev+where).replace(/^ · /,'')+data+rungs+'</div></div>';
-  }).join('')+
+  (()=>{ // v2.8.1: group by device, newest device first, columns
+   const byDev=new Map();
+   for(const r of rows.slice(0,50)){
+    const key=r.device||'Unknown device';
+    if(!byDev.has(key))byDev.set(key,[]);
+    byDev.get(key).push(r);
+   }
+   const head=isVideo
+    ?'<div class="hgrid hhead"><span>Date</span><span>Quality</span><span>↓ Mbps</span><span>Ping</span><span>Data</span><span>Location</span><span>Rungs</span></div>'
+    :'<div class="hgrid hhead"><span>Date</span><span>↓ Mbps</span><span>↑ Mbps</span><span>Ping</span><span>Jitter</span><span>Data</span><span>Location</span></div>';
+   return [...byDev.entries()].map(([dev,list])=>{
+    const dAvg=k=>list.length?list.reduce((a,r)=>a+(r[k]||0),0)/list.length:0;
+    const dData=list.reduce((a,r)=>a+(r.dataBytes||0),0);
+    const meta=list.length+' test'+(list.length===1?'':'s')+' · avg ↓ '+fmt(dAvg('down'))+
+     (isVideo?'':' ↑ '+fmt(dAvg('up')))+' Mbps · '+fmtBytes(dData)+' data';
+    const body=list.map(r=>{
+     const when=new Date(r.t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+     const where=(r.lat!=null&&r.lon!=null)?r.lat.toFixed(3)+', '+r.lon.toFixed(3):'—';
+     if(isVideo)return '<div class="hgrid hrow"><span class="when2">'+when+'</span>'+
+      '<span class="num">'+(r.quality?esc(r.quality):'—')+'</span>'+
+      '<span class="num">'+fmt(r.down)+'</span><span class="dim">'+fmtMs(r.ping)+' ms</span>'+
+      '<span class="dim">'+fmtBytes(r.dataBytes)+'</span><span class="dim">'+where+'</span>'+
+      '<span class="dim">'+(r.rungs?esc(r.rungs):'—')+'</span></div>';
+     return '<div class="hgrid hrow"><span class="when2">'+when+'</span>'+
+      '<span class="num">'+fmt(r.down)+'</span><span class="num">'+fmt(r.up)+'</span>'+
+      '<span class="dim">'+fmtMs(r.ping)+' ms</span><span class="dim">'+fmtMs(r.jitter)+' ms</span>'+
+      '<span class="dim">'+fmtBytes(r.dataBytes)+'</span><span class="dim">'+where+'</span></div>';
+    }).join('');
+    return '<div class="devsec"><div class="devhead"><span>'+esc(dev)+'</span>'+
+     '<span class="devmeta">'+meta+'</span></div>'+head+body+'</div>';
+   }).join('');
+  })()+
   (rows.length>50?'<div class="meta"><span>Showing newest 50 of '+rows.length+' — filter by year or device to narrow.</span></div>':'');
  $('histYear').onchange=e=>{historyYear=e.target.value;renderHistory(historyAll);};
  $('histDevice').onchange=e=>{historyDevice=e.target.value;renderHistory(historyAll);};

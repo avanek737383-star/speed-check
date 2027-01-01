@@ -29,6 +29,18 @@ on port 8474.
 
 Version: see `VERSION`.
 
+## v2.8.1 (Jan 1, 2027)
+
+- Landscape grid rework (Andrew's screenshots): Total Tests, Data
+  Used, Avg and Best move to the right-hand side, where every card
+  shares the same two column widths and card height as
+  Download/Upload, Ping/Jitter and Data This Test. Location
+  integrates into the tabs row at the same height instead of
+  floating as an orphan pill. Recent Tests reorganizes by device:
+  a section per device (count, averages, data) with clear columns
+  for date, download, upload, ping, jitter, data and location;
+  year/device filters preserved. Portrait stays one column.
+
 ## v2.7.0 (Dec 27, 2026)
 
 - Real video test (Andrew's screenshots: the Video tab never played a
